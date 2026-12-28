@@ -233,9 +233,36 @@ specialist_sources:
   gobid:
     enabled: false             # BLOCKED: written permission required
   fallco:
-    enabled: false             # enable only after live verification (below)
-    # Listing/search pages whose /vendita/<slug>-<id>.html links are read
-    # each run. Verify the real search URL + markup first, e.g. a filtered
-    # immobili search on https://www.fallcoaste.it — then set enabled: true.
-    list_urls: []
-    max_items_per_run: 20      # detail pages per run (shared daily cap applies)
+    enabled: true              # live-verified 2026-12-28 (see docs/fonti-specializzate.md)
+    # National immobili search (macro|527) filtered by tribunale; the
+    # tribunale filter takes a single id (comma lists return no results),
+    # so one URL per court covering the provinces above. Each page lists
+    # the 15 most recent lots; detail links are /vendita/... on www and
+    # /avviso-vendita/... on institute subdomains.
+    list_urls:
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|26"  # Milano (MI)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|27"  # Monza (MB)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|18"  # Savona (SV)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|156"  # Sassari (SS)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|157"  # Tempio Pausania (Olbia/Gallura) (SS)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|36"  # Bolzano (BZ)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|38"  # Trento (TN)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|15"  # Aosta (AO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|55"  # Bologna (BO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|54"  # Modena (MO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|52"  # Parma (PR)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|53"  # Reggio Emilia (RE)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|70"  # Firenze (FI)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|45"  # Padova (PD)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|39"  # Verona (VR)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|41"  # Vicenza (VI)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|29"  # Brescia (BS)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|28"  # Bergamo (BG)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|23"  # Varese (VA)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|24"  # Como (CO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|165"  # Lecco (LC)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|87"  # Roma (RM)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|3"  # Torino (TO)
+    # Detail pages per run. Worst case 23 list + 50 detail = 73 requests,
+    # inside the shared safe-mode daily cap (200) alongside PVP/public.
+    max_items_per_run: 50

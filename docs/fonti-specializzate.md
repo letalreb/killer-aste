@@ -43,7 +43,7 @@ perde quei lotti; manca solo la presentazione aggiuntiva di ciascun portale
   su PVP; i lotti non giudiziari (Gobid Real) restano link-out manuale alla
   homepage, senza deep link, finché non arriva il permesso.
 
-### Fallco Aste — ✅ adapter implementato, disabilitato di default
+### Fallco Aste — ✅ adapter implementato e abilitato (2026-12-28)
 - `https://www.fallcoaste.it/robots.txt`: solo `Disallow: /admin/`.
 - Le *Condizioni generali di utilizzo della piattaforma*
   (https://www.fallcoaste.it/informazioni/condizioni-partecipazione-fallcoaste.html)
@@ -59,21 +59,35 @@ perde quei lotti; manca solo la presentazione aggiuntiva di ciascun portale
   rispetto a PVP (stessa procedura + indirizzo, o procedura + città + prezzo
   base) vengono scartati e conteggiati, non duplicati nel ranking.
 
-## Come abilitare Fallco (verifica dal vivo richiesta)
+## Fallco: verifica dal vivo e attivazione (2026-12-28)
 
-1. Aprire fallcoaste.it e individuare la pagina di ricerca/elenco immobili
-   con i filtri desiderati (es. provincia); verificare che l'HTML contenga
-   link `/vendita/...-<id>.html` senza login e senza challenge anti-bot.
-2. Aprire una scheda lotto e confrontare le etichette con `_LABELS` in
-   `fallco.py`; correggere eventuali alias.
-3. In `config/config.yaml` → `specialist_sources.fallco`: inserire l'URL in
-   `list_urls`, impostare `max_items_per_run` (default 20) e `enabled: true`.
-   Facoltativo: `specialist_sources.provinces` per limitare le province.
-4. Prova a secco: `python -m scripts.run_ingestion --source specialist --dry-run`
-   (fixture, zero rete). Poi una run reale singola e controllo dei log
-   `specialist.source_done` (fetched / duplicates_of_pvp / errors) e delle
-   schede in dashboard (filtro origine "Solo tribunali" include Fallco).
-5. Solo dopo: aggiungere `specialist` alla run schedulata (o usare `--source all`).
+Verifica eseguita con poche richieste educate (User-Agent identificabile):
+
+- La ricerca nazionale immobili è
+  `https://www.fallcoaste.it/ricerca.html?filter=macro|527` (3.275 lotti
+  al momento della verifica). Il filtro `tribunale|<id>` funziona con un
+  singolo id (le liste separate da virgola restituiscono zero risultati),
+  quindi la config contiene un URL per tribunale: 23 corti che coprono le
+  province configurate (MI, MB, SV, SS inclusa Tempio Pausania per
+  Olbia/Gallura, BZ, TN, AO, BO, MO, PR, RE, FI, PD, VR, VI, BS, BG, VA,
+  CO, LC, RM, TO). Ogni pagina elenca i 15 lotti più recenti.
+- I link dettaglio sono `/vendita/<slug>-<id>.html` su www e
+  `/avviso-vendita/<slug>-<id>.html` sui sottodomini degli istituti
+  (es. astebook.fallcoaste.it): l'adapter riconosce entrambi.
+- Una scheda reale (Settala MI, Tribunale di Milano) è stata parsata
+  correttamente: prezzo base, offerta minima, procedura, date, provincia.
+- Config attiva: `enabled: true`, `max_items_per_run: 50` (peggiore caso
+  23 elenchi + 50 dettagli = 73 richieste, dentro il tetto giornaliero
+  safe di 200 condiviso con PVP/enti pubblici).
+
+Limite noto: viene letta solo la prima pagina (15 lotti più recenti) per
+tribunale; con run giornaliera i lotti nuovi vengono intercettati, ma un
+arretrato storico non viene recuperato.
+
+La run schedulata GitHub Actions lancia di default `pvp` poi `public`:
+`specialist` rientra in `--source all`, ma il workflow schedulato non lo
+usa ancora. Per includerlo nella schedulata serve modificare
+`.github/workflows/ingestion.yml` (decisione separata).
 
 ## Gate di compliance nel codice
 

@@ -37,7 +37,7 @@ from app.ingestion.parser import _province_code  # full name -> 2-letter code
 log = structlog.get_logger(__name__)
 _TZ = ZoneInfo("Europe/Rome")
 
-_DETAIL_RE = re.compile(r"/vendita/[^?#]*-(\d+)\.html(?:[?#].*)?$")
+_DETAIL_RE = re.compile(r"/(?:avviso-)?vendita/[^?#]*-(\d+)\.html(?:[?#].*)?$")
 _MONEY_RE = re.compile(r"([\d.]+(?:,\d{1,2})?)")
 _DATE_RE = re.compile(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{1,2})[:.](\d{2}))?")
 _ADDRESS_TAIL_RE = re.compile(
@@ -112,7 +112,7 @@ class FallcoProgress:
 
 
 def external_id_from_url(url: str) -> Optional[str]:
-    """Codice vendita from a /vendita/<slug>-<id>.html URL."""
+    """Codice vendita from a /vendita/ or /avviso-vendita/ <slug>-<id>.html URL."""
     m = _DETAIL_RE.search(urlparse(url).path)
     return m.group(1) if m else None
 

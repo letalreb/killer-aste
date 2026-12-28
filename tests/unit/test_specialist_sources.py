@@ -50,11 +50,15 @@ class TestCompliance:
         with pytest.raises(ScrapingNotAllowed):
             assert_scraping_allowed("unknown-portal")
 
-    def test_config_ships_every_specialist_source_disabled(self):
+    def test_config_ships_blocked_sources_disabled_fallco_enabled(self):
         cfg = load_yaml_config()["specialist_sources"]
         for name in SOURCES:
-            assert cfg[name]["enabled"] is False, name
-        assert cfg["fallco"]["list_urls"] == []
+            if name != "fallco":
+                assert cfg[name]["enabled"] is False, name
+        assert cfg["fallco"]["enabled"] is True
+        assert cfg["fallco"]["list_urls"]
+        assert all("ricerca.html?filter=macro|527" in u
+                   for u in cfg["fallco"]["list_urls"])
 
 
 class TestFallcoParsing:
@@ -66,6 +70,10 @@ class TestFallcoParsing:
     def test_external_id_from_url(self):
         assert external_id_from_url(DETAIL_URL) == "9990001"
         assert external_id_from_url("https://www.fallcoaste.it/admin/x.html") is None
+        # Institute subdomains use /avviso-vendita/ (verified live 2026-12-28)
+        assert external_id_from_url(
+            "https://astebook.fallcoaste.it/avviso-vendita/lotto-1-settala-mi-1743948.html"
+        ) == "1743948"
 
     def test_detail_record_fields(self):
         record = parse_detail(DETAIL_HTML, DETAIL_URL)
