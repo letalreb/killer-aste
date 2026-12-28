@@ -93,6 +93,25 @@ Gli avvisi sono testo libero scritto da migliaia di uffici diversi: l'estrazione
 è best-effort e un campo non riconosciuto resta vuoto. Prima di partecipare
 leggi sempre il bando completo.
 
+## Portali specializzati (Astalegale, Aste Giudiziarie, Gobid, Fallco)
+
+Verifica robots.txt/termini del 2026-12-27 (dettagli e fonti in
+[docs/fonti-specializzate.md](docs/fonti-specializzate.md)): Astalegale
+(`robots.txt`: `Disallow: /`), Aste Giudiziarie (termini: vietati bot/script
+per il prelievo massivo) e Gobid (termini: vietata la copia/download senza
+permesso scritto) **non vengono scaricati** — non esiste un loro adapter e il
+gate di compliance (`app/ingestion/specialist/compliance.py`) li rifiuta anche
+se abilitati in config. I loro lotti giudiziari sono comunque coperti
+dall'ingestion PVP, dove le stesse vendite devono essere pubblicate.
+
+Fallco Aste (robots: solo `/admin/` escluso; nessun divieto di automazione nei
+termini) ha un adapter (`--source specialist`) che legge pagine di elenco
+configurate e schede lotto `/vendita/...-<id>.html`, con lo stesso crawler
+educato, deduplica rispetto ai lotti PVP (stessa procedura/indirizzo) e gli
+stessi motori ROI/rischio. È **disabilitato di default**: prima va verificata
+dal vivo la pagina di elenco reale e compilata `list_urls` in
+`config/config.yaml` (`specialist_sources.fallco`), come descritto nel doc.
+
 ## Modello ROI (`standard_v2`)
 
 Oltre a prezzo, imposte, compensi e ristrutturazione, il modello include:

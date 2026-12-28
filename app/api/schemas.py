@@ -157,7 +157,7 @@ class ROICalculationResponse(BaseModel):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class IngestionTriggerRequest(BaseModel):
-    source: Literal["pvp", "enrichment", "public", "all"] = "pvp"
+    source: Literal["pvp", "enrichment", "public", "specialist", "all"] = "pvp"
     dry_run: bool = False
     # Run even if the previous run was stopped by an HTTP 403 from the source.
     force: bool = False

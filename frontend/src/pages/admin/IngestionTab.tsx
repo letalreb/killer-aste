@@ -54,7 +54,7 @@ export function IngestionTab() {
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [dryRun, setDryRun] = useState(false)
   const [force, setForce] = useState(false)
-  const [source, setSource] = useState<'pvp' | 'public' | 'all'>('pvp')
+  const [source, setSource] = useState<'pvp' | 'public' | 'specialist' | 'all'>('pvp')
   const [activeRunId, setActiveRunId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -139,11 +139,12 @@ export function IngestionTab() {
             Fonte
             <select
               value={source}
-              onChange={(e) => setSource(e.target.value as 'pvp' | 'public' | 'all')}
+              onChange={(e) => setSource(e.target.value as 'pvp' | 'public' | 'specialist' | 'all')}
               className="bg-slate-800 border border-surface-border rounded px-2 py-1 text-sm text-slate-200"
             >
               <option value="pvp">Tribunali (PVP)</option>
               <option value="public">Enti pubblici (Gazzetta Ufficiale)</option>
+              <option value="specialist">Portali specializzati (Fallco, se abilitato)</option>
               <option value="all">Tutte</option>
             </select>
           </label>

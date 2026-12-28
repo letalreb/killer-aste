@@ -208,3 +208,61 @@ public_sales:
 monitoring:
   slow_request_threshold_seconds: 10.0
   alert_on_consecutive_errors: 5
+
+# ─────────────────────────────────────────────
+#  SPECIALIST PORTALS (Astalegale, Aste Giudiziarie, Gobid, Fallco)
+#  Run with: --source specialist (or "all")
+#
+#  Compliance checked 2026-12-27 — see docs/fonti-specializzate.md and
+#  app/ingestion/specialist/compliance.py.  Astalegale (robots.txt:
+#  Disallow: /), Aste Giudiziarie (terms forbid bot/script mass extraction)
+#  and Gobid (terms forbid copying/downloading without written permission)
+#  have NO adapter and are refused at runtime even if enabled here; their
+#  court lots are already covered by PVP ingestion.  Fallco robots.txt
+#  disallows only /admin/ and its terms contain no automation ban, so an
+#  adapter exists — but it stays disabled until the live listing page is
+#  verified and list_urls below are filled in.
+# ─────────────────────────────────────────────
+specialist_sources:
+  # Richest provinces (PIL pro capite) + MI/MB/SV/SS(Olbia), chosen 2026-12-28
+  provinces: [MI, MB, SV, SS, BZ, TN, AO, BO, MO, PR, RE, FI, PD, VR, VI, BS, BG, VA, CO, LC, RM, TO]
+  astalegale:
+    enabled: false             # BLOCKED: robots.txt Disallow: /
+  astegiudiziarie:
+    enabled: false             # BLOCKED: terms forbid automated extraction
+  gobid:
+    enabled: false             # BLOCKED: written permission required
+  fallco:
+    enabled: true              # live-verified 2026-12-28 (see docs/fonti-specializzate.md)
+    # National immobili search (macro|527) filtered by tribunale; the
+    # tribunale filter takes a single id (comma lists return no results),
+    # so one URL per court covering the provinces above. Each page lists
+    # the 15 most recent lots; detail links are /vendita/... on www and
+    # /avviso-vendita/... on institute subdomains.
+    list_urls:
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|26"  # Milano (MI)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|27"  # Monza (MB)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|18"  # Savona (SV)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|156"  # Sassari (SS)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|157"  # Tempio Pausania (Olbia/Gallura) (SS)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|36"  # Bolzano (BZ)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|38"  # Trento (TN)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|15"  # Aosta (AO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|55"  # Bologna (BO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|54"  # Modena (MO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|52"  # Parma (PR)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|53"  # Reggio Emilia (RE)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|70"  # Firenze (FI)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|45"  # Padova (PD)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|39"  # Verona (VR)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|41"  # Vicenza (VI)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|29"  # Brescia (BS)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|28"  # Bergamo (BG)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|23"  # Varese (VA)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|24"  # Como (CO)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|165"  # Lecco (LC)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|87"  # Roma (RM)
+      - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|3"  # Torino (TO)
+    # Detail pages per run. Worst case 23 list + 50 detail = 73 requests,
+    # inside the shared safe-mode daily cap (200) alongside PVP/public.
+    max_items_per_run: 50

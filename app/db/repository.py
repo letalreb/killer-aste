@@ -130,6 +130,33 @@ class AuctionRepository:
         )
         return {row[0] for row in result.all()}
 
+    async def external_ids(self, source: str) -> list[tuple[str]]:
+        """External ids already stored for a source (skip-known check)."""
+        result = await self._session.execute(
+            select(Auction.external_id).where(Auction.source == source)
+        )
+        return list(result.all())
+
+    async def pvp_dedup_keys(self) -> set[str]:
+        """Normalised dedup keys of every PVP lot (see specialist/dedup.py)."""
+        from app.ingestion.specialist.dedup import dedup_keys
+
+        result = await self._session.execute(
+            select(
+                Auction.procedure_number, Auction.base_price,
+                Property.address, Property.city,
+            )
+            .join(Property, Property.id == Auction.property_id)
+            .where(Auction.source == "pvp", Auction.procedure_number.is_not(None))
+        )
+        keys: set[str] = set()
+        for procedure, base_price, address, city in result.all():
+            keys |= dedup_keys(
+                procedure_number=procedure, address=address,
+                city=city, base_price=base_price,
+            )
+        return keys
+
     async def get_by_external_id(
         self, external_id: str, source: str = "pvp"
     ) -> Optional[Auction]:
@@ -184,10 +211,12 @@ class AuctionRepository:
             q = q.where(Auction.base_price >= min_price)
         if max_price is not None:
             q = q.where(Auction.base_price <= max_price)
+        # Court sales arrive via PVP and via specialist portals mirroring the
+        # same procedures (fallco); everything else is a public-body sale.
         if origin == "court":
-            q = q.where(Auction.source == "pvp")
+            q = q.where(Auction.source.in_(["pvp", "fallco"]))
         elif origin == "public":
-            q = q.where(Auction.source != "pvp")
+            q = q.where(Auction.source.not_in(["pvp", "fallco"]))
         if auction_date_from is not None:
             q = q.where(Auction.auction_date >= auction_date_from)
         if auction_date_to is not None:
