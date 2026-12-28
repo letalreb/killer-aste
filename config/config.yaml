@@ -224,7 +224,8 @@ monitoring:
 #  verified and list_urls below are filled in.
 # ─────────────────────────────────────────────
 specialist_sources:
-  provinces: []                # e.g. [MI, MB, CO, VA]; empty = whole Italy
+  # Richest provinces (PIL pro capite) + MI/MB/SV/SS(Olbia), chosen 2026-12-28
+  provinces: [MI, MB, SV, SS, BZ, TN, AO, BO, MO, PR, RE, FI, PD, VR, VI, BS, BG, VA, CO, LC, RM, TO]
   astalegale:
     enabled: false             # BLOCKED: robots.txt Disallow: /
   astegiudiziarie:
