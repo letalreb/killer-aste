@@ -93,7 +93,8 @@ export function auctionTypeLabel(type?: string): string {
   return map[type ?? ''] ?? type ?? '—'
 }
 
-/** Sales published by public bodies (Gazzetta Ufficiale, ente pages) rather than courts (PVP). */
+/** Sales published by public bodies (Gazzetta Ufficiale, ente pages) rather
+ * than courts (PVP, and specialist portals such as Fallco mirroring them). */
 export function isPublicSale(auction: { source?: string }): boolean {
-  return Boolean(auction.source) && auction.source !== 'pvp'
+  return Boolean(auction.source) && auction.source !== 'pvp' && auction.source !== 'fallco'
 }

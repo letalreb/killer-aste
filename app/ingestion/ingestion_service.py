@@ -97,7 +97,13 @@ class IngestionService:
           "enrichment" → strategy 3:   public opportunity discovery
           "public"     → strategy 4:   sales by public bodies (Gazzetta
                           Ufficiale 5a serie + configured ente pages)
-          "all"        → PVP, enrichment and public sales, sharing one HTTP client
+          "specialist" → strategy 5:   specialist portals whose terms/robots
+                          allow automated reading (today: Fallco only, and
+                          only when enabled in config; Astalegale, Aste
+                          Giudiziarie and Gobid forbid it — see
+                          app/ingestion/specialist/compliance.py)
+          "all"        → PVP, enrichment, public sales and enabled specialist
+                          sources, sharing one HTTP client
 
         force:
           run even if the previous run was stopped by an HTTP 403. A 403 means
@@ -107,6 +113,7 @@ class IngestionService:
         run_pvp = source in ("pvp", "all")
         run_enrichment = source in ("enrichment", "all")
         run_public = source in ("public", "all")
+        run_specialist = source in ("specialist", "all")
         self._extra_meta: dict = {}
 
         run_id = str(uuid.uuid4())[:8]
@@ -176,6 +183,15 @@ class IngestionService:
                 if run_public:
                     await asyncio.wait_for(
                         self._run_public_sales_strategy(client, stats, run_id),
+                        timeout=float(run_timeout),
+                    )
+
+                # ── Strategy 5: specialist portals (compliance-gated) ─────────
+                if run_specialist:
+                    await asyncio.wait_for(
+                        self._run_specialist_strategy(
+                            client, stats, run_id, explicit=source == "specialist"
+                        ),
                         timeout=float(run_timeout),
                     )
 
@@ -601,6 +617,121 @@ class IngestionService:
                 external_id=prop_data.get("external_id"), error=str(exc),
             )
 
+
+    # ── Strategy 5: specialist portals ────────────────────────────────────────
+
+    async def _run_specialist_strategy(
+        self, client: PoliteHTTPClient, stats: dict, run_id: str, explicit: bool = False
+    ) -> None:
+        """
+        Ingest specialist-portal lots (today: Fallco) into the same
+        Property/Auction + ROI/risk pipeline, deduplicated against PVP.
+
+        Sources whose robots.txt/terms forbid automated collection have no
+        adapter and are refused here even if enabled in config (compliance
+        gate).  Enabled-but-unverified sources stay off by default in
+        config.yaml; in dry_run an explicitly requested specialist run uses
+        fixtures so the pipeline can be exercised with zero network.
+        """
+        from app.ingestion.specialist.compliance import (
+            SOURCES,
+            ScrapingNotAllowed,
+            assert_scraping_allowed,
+        )
+        from app.ingestion.specialist.dedup import is_duplicate, record_keys
+        from app.ingestion.specialist.fallco import FallcoProgress, FallcoSource
+
+        cfg = self._yaml_cfg.get("specialist_sources", {}) or {}
+        provinces = {p.upper() for p in cfg.get("provinces", []) or []}
+
+        for name, record in SOURCES.items():
+            src_cfg = cfg.get(name, {}) or {}
+            enabled = bool(src_cfg.get("enabled", False))
+            if not record.scraping_allowed:
+                if enabled:
+                    log.error(
+                        "specialist.source_refused", source=name,
+                        evidence=record.evidence,
+                    )
+                    self._extra_meta[f"specialist_refused:{name}"] = record.evidence
+                continue
+            if not enabled and not (explicit and self._is_dry_run):
+                log.info("specialist.source_disabled", source=name)
+                continue
+            try:
+                assert_scraping_allowed(name)
+            except ScrapingNotAllowed as exc:  # defensive: registry changed
+                log.error("specialist.source_refused", source=name, error=str(exc))
+                continue
+            if name != "fallco":  # allowed in registry but no adapter yet
+                log.warning("specialist.no_adapter", source=name)
+                continue
+
+            progress = FallcoProgress()
+            if self._is_dry_run:
+                from app.ingestion.specialist.fixtures import (
+                    DETAIL_HTML,
+                    DETAIL_URL,
+                    LISTING_HTML,
+                    LISTING_URL,
+                )
+                from app.ingestion.specialist.fallco import parse_detail
+
+                async def _fixture_records():
+                    # Exercise listing + detail parsing on fixtures, no network.
+                    from app.ingestion.specialist.fallco import parse_listing_links
+
+                    links = parse_listing_links(LISTING_HTML, LISTING_URL)
+                    progress.fetched = 1 if links else 0
+                    rec = parse_detail(DETAIL_HTML, DETAIL_URL)
+                    if rec:
+                        yield rec
+
+                records = _fixture_records()
+            else:
+                known_ids = {
+                    row[0]
+                    for row in await self._auctions.external_ids("fallco")
+                }
+                records = FallcoSource(src_cfg).fetch(client, known_ids, progress)
+
+            pvp_keys = await self._auctions.pvp_dedup_keys()
+            seen_keys: set[str] = set()
+            duplicates = 0
+            requests_before = client.requests_made if client else 0
+            async for rec in records:
+                self._check_cancel(run_id, 0)
+                stats["records_found"] += 1
+                prop = rec["property_data"]
+                if provinces and (prop.get("province") or "") not in provinces:
+                    continue
+                keys = record_keys(rec)
+                if is_duplicate(rec, pvp_keys) or (keys & seen_keys):
+                    duplicates += 1
+                    log.info(
+                        "specialist.duplicate_of_pvp",
+                        external_id=prop.get("external_id"),
+                        procedure=rec["auction_data"].get("procedure_number"),
+                    )
+                    continue
+                seen_keys |= keys
+                await self._store_public_record(rec, stats)
+            if not self._is_dry_run:
+                stats["requests_made"] += client.requests_made - requests_before
+            stats["errors_count"] += progress.errors
+            self._extra_meta[f"specialist_stats:{name}"] = {
+                "fetched": progress.fetched,
+                "skipped_known": progress.skipped_known,
+                "skipped_non_real_estate": progress.skipped_non_real_estate,
+                "duplicates_of_pvp": duplicates,
+                "errors": progress.errors,
+                "notes": progress.notes,
+            }
+            log.info(
+                "specialist.source_done", source=name, fetched=progress.fetched,
+                duplicates_of_pvp=duplicates, errors=progress.errors,
+            )
+
     # ── Analytics ─────────────────────────────────────────────────────────────
 
     async def _compute_analytics(self, auction, prop) -> None:
@@ -611,9 +742,11 @@ class IngestionService:
                 area_sqm=float(prop.area_sqm or 0),
                 market_value=float(prop.market_value_estimate or 0),
                 property_type=prop.property_type.value if prop.property_type else "other",
-                # Public bodies set the base price at the appraisal: no built-in discount.
+                # Public bodies set the base price at the appraisal: no built-in
+                # discount. Court sales (PVP and specialist portals mirroring
+                # them) keep the PVP assumption when no appraisal is known.
                 default_market_factor=(
-                    1.3 if auction.source == "pvp"
+                    1.3 if auction.source in ("pvp", "fallco")
                     else float(self._yaml_cfg.get("public_sales", {}).get("market_value_factor", 1.0))
                 ),
             )
