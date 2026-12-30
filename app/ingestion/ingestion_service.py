@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from typing import Optional
 
 import structlog
@@ -114,6 +114,11 @@ class IngestionService:
         run_enrichment = source in ("enrichment", "all")
         run_public = source in ("public", "all")
         run_specialist = source in ("specialist", "all")
+        # Re-fetch of known lots rides along with the runs that discover
+        # them (and standalone as "refresh"); "reconcile" is DB-only.
+        run_refresh = source in ("refresh", "all", "pvp", "specialist")
+        self._detail_fetches = 0
+        self._price_drops = 0
         self._extra_meta: dict = {}
 
         run_id = str(uuid.uuid4())[:8]
@@ -164,6 +169,23 @@ class IngestionService:
                 dry_run=self._is_dry_run,
                 initial_request_count=already_today,
             ) as client:
+                # ── Reconciliation (DB-only): expire unverified past sales ────
+                if not self._is_dry_run:
+                    rec = await self._auctions.reconcile(cfg=self._refresh_cfg())
+                    await self._session.commit()
+                    self._extra_meta["reconcile_stats"] = rec
+                    if rec["expired"] or rec["marked_stale"]:
+                        log.info("ingestion.reconciled", **rec)
+
+                # ── Strategy 6: re-fetch known lots (ribassi/sospensioni) ─────
+                # Runs before discovery so the shared daily request budget is
+                # spent first on lots users already see (favorites, deadlines).
+                if run_refresh and not self._is_dry_run:
+                    await asyncio.wait_for(
+                        self._run_refresh_strategy(client, stats, run_id, source),
+                        timeout=float(run_timeout),
+                    )
+
                 # ── Strategy 1+2: PVP list pages + detail pages ───────────────
                 if run_pvp:
                     cursor_page = await self._logs.get_cursor("pvp")
@@ -406,15 +428,43 @@ class IngestionService:
 
         # ── Step 1-3: upsert + detail + analytics (one transaction) ──────────
         try:
-            prop, prop_created = await self._props.upsert(prop_data)
+            existing = await self._auctions.get_by_external_id(external_id, "pvp")
+            old_snapshot = self._auctions.snapshot_of(existing)
+            prop, prop_created = await self._props.upsert(self._strip_nones(prop_data))
             auction_data["property_id"] = prop.id
 
-            auction, auction_created = await self._auctions.upsert(auction_data)
+            auction, auction_created = await self._auctions.upsert(
+                self._strip_nones(auction_data)
+            )
 
             # Strategy 2: detail page fetches valore di stima, source URL, etc.
+            # Budgeted: the daily request cap is shared with refresh/discovery,
+            # and lots skipped here are picked up by the refresh strategy
+            # (never-verified / missing-appraisal lots go first).
+            src_cfg = self._yaml_cfg["ingestion"]["sources"].get("pvp", {})
+            detail_budget = int(src_cfg.get("max_detail_fetches_per_run", 40))
             needs_detail = auction_created or not auction.source_url
+            detail = None
             if needs_detail and not self._is_dry_run:
-                await self._fetch_pvp_detail(client, auction, prop, external_id, stats)
+                if self._detail_fetches < detail_budget:
+                    self._detail_fetches += 1
+                    detail = await self._fetch_pvp_detail(
+                        client, auction, prop, external_id, stats
+                    )
+                else:
+                    self._extra_meta["detail_budget_exhausted"] = detail_budget
+            if detail and detail.get("found"):
+                # Detail is fresher than the list row: it wins on price/date.
+                for field in ("base_price", "minimum_bid", "auction_date"):
+                    if detail.get(field):
+                        auction_data[field] = detail[field]
+                        setattr(auction, field, detail[field])
+                if detail.get("status"):
+                    from app.db.models import AuctionStatus
+
+                    auction_data["status"] = detail["status"]
+                    auction.status = AuctionStatus(detail["status"])
+            await self._observe(auction, old_snapshot, auction_data, "pvp")
 
             if auction_created:
                 stats["records_inserted"] += 1
@@ -459,7 +509,7 @@ class IngestionService:
         prop,
         external_id: str,
         stats: dict,
-    ) -> None:
+    ) -> dict:
         """
         Strategy 2: fetch the PVP detail page.
 
@@ -485,23 +535,25 @@ class IngestionService:
             )
         except Exception as exc:
             log.warning("ingestion.pvp_detail_error", external_id=external_id, error=str(exc))
-            return
+            return {"found": False, "gone": False}
 
         if detail.get("source_url"):
             auction.source_url = detail["source_url"]
         if detail.get("expert_report_url"):
             auction.expert_report_url = detail["expert_report_url"]
-        if detail.get("deposit_required") and not auction.deposit_required:
+        if detail.get("deposit_required"):
             auction.deposit_required = detail["deposit_required"]
-        if detail.get("auction_deadline") and not auction.auction_deadline:
+        if detail.get("auction_deadline"):
             auction.auction_deadline = detail["auction_deadline"]
-        if detail.get("market_value") and not prop.market_value_estimate:
+        if detail.get("market_value"):
+            # Appraisals get revised: the freshest value wins.
             prop.market_value_estimate = detail["market_value"]
             log.info(
                 "ingestion.pvp_appraisal_stored",
                 external_id=external_id,
                 market_value=float(detail["market_value"]),
             )
+        return detail
 
     # ── Strategy 4: sales by public bodies ───────────────────────────────────
 
@@ -598,15 +650,26 @@ class IngestionService:
         if not self._is_dry_run:
             stats["requests_made"] += client.requests_made - requests_before
 
-    async def _store_public_record(self, record: dict, stats: dict) -> None:
-        """Upsert one public-sale lot and compute analytics (own transaction)."""
+    async def _store_public_record(
+        self, record: dict, stats: dict, count_stats: bool = True
+    ) -> None:
+        """Upsert one public-sale/Fallco lot, observe it, compute analytics."""
         prop_data = record["property_data"]
         try:
-            prop, prop_created = await self._props.upsert(prop_data)
+            source = record["auction_data"].get("source", "public")
+            existing = await self._auctions.get_by_external_id(
+                record["auction_data"]["external_id"], source
+            )
+            old_snapshot = self._auctions.snapshot_of(existing)
+            prop, prop_created = await self._props.upsert(self._strip_nones(prop_data))
             auction_data = {**record["auction_data"], "property_id": prop.id}
-            auction, auction_created = await self._auctions.upsert(auction_data)
-            stats["records_inserted" if auction_created else "records_updated"] += 1
-            stats["properties_inserted" if prop_created else "properties_updated"] += 1
+            auction, auction_created = await self._auctions.upsert(
+                self._strip_nones(auction_data)
+            )
+            if count_stats:
+                stats["records_inserted" if auction_created else "records_updated"] += 1
+                stats["properties_inserted" if prop_created else "properties_updated"] += 1
+            await self._observe(auction, old_snapshot, auction_data, source)
             await self._compute_analytics(auction, prop)
             await self._session.commit()
         except Exception as exc:
@@ -732,6 +795,156 @@ class IngestionService:
                 duplicates_of_pvp=duplicates, errors=progress.errors,
             )
 
+    # ── Strategy 6: re-fetch known lots ───────────────────────────────────────
+
+    def _refresh_cfg(self) -> dict:
+        from app.ingestion.freshness import DEFAULT_REFRESH_CFG
+
+        cfg = (self._yaml_cfg.get("ingestion", {}) or {}).get("refresh", {}) or {}
+        return {**DEFAULT_REFRESH_CFG, **cfg}
+
+    @staticmethod
+    def _strip_nones(data: dict) -> dict:
+        """Omitted fields must not erase stored values on upsert."""
+        return {k: v for k, v in data.items() if v is not None}
+
+    async def _observe(self, auction, old_snapshot, auction_data: dict, source: str) -> None:
+        changes = await self._auctions.record_observation(
+            auction,
+            old_snapshot,
+            base_price=auction_data.get("base_price"),
+            minimum_bid=auction_data.get("minimum_bid"),
+            status=auction_data.get("status"),
+            auction_date=auction_data.get("auction_date"),
+            source=source,
+        )
+        if "price_drop" in changes:
+            self._price_drops += 1
+            log.info(
+                "ingestion.price_drop",
+                external_id=auction.external_id, source=source,
+                first_base_price=float(auction.first_base_price or 0),
+                base_price=float(auction.base_price or 0),
+                drop_pct=float(auction.price_drop_pct or 0),
+            )
+
+    async def _run_refresh_strategy(
+        self, client: PoliteHTTPClient, stats: dict, run_id: str, source: str
+    ) -> None:
+        """
+        Re-fetch detail pages of known lots that are due by cadence
+        (urgent ≤7d: 12h, near ≤30d: 48h, far: weekly; favorites and
+        nearest deadlines first), within a strict per-run item budget that
+        shares the polite client's daily cap.  Detects ribassi, date
+        changes, suspensions/cancellations and lots gone from the source.
+        """
+        cfg = self._refresh_cfg()
+        if not cfg.get("enabled", True):
+            log.info("refresh.disabled")
+            return
+        sources = (
+            ["pvp"] if source == "pvp"
+            else ["fallco"] if source == "specialist"
+            else ["pvp", "fallco"]
+        )
+        candidates = await self._auctions.refresh_candidates(sources=sources, cfg=cfg)
+        budget = int(cfg.get("max_items_per_run", 25))
+        due = len(candidates)
+        candidates = candidates[:budget]
+        refreshed = misses = suspended = 0
+        requests_before = client.requests_made
+        for auction in candidates:
+            self._check_cancel(run_id, 0)
+            try:
+                outcome = await self._refresh_one(client, auction, stats, cfg)
+            except (RateLimited, AccessDenied, DailyCap):
+                await self._session.commit()
+                raise
+            except Exception as exc:
+                await self._session.rollback()
+                stats["errors_count"] += 1
+                log.warning(
+                    "refresh.record_error",
+                    external_id=auction.external_id, error=str(exc),
+                )
+                continue
+            if outcome == "refreshed":
+                refreshed += 1
+            elif outcome == "missing":
+                misses += 1
+            elif outcome == "suspended":
+                misses += 1
+                suspended += 1
+            await self._session.commit()
+        stats["requests_made"] += client.requests_made - requests_before
+        self._extra_meta["refresh_stats"] = {
+            "due": due, "budget": budget, "refreshed": refreshed,
+            "missing": misses, "suspended": suspended,
+            "price_drops_total_run": self._price_drops,
+        }
+        log.info(
+            "refresh.done", due=due, refreshed=refreshed,
+            missing=misses, suspended=suspended,
+        )
+
+    async def _refresh_one(self, client, auction, stats: dict, cfg: dict) -> str:
+        """Re-fetch one lot. Returns refreshed|missing|suspended|skipped."""
+        old_snapshot = self._auctions.snapshot_of(auction)
+        prop = auction.property
+        if auction.source == "pvp":
+            detail = await self._fetch_pvp_detail(
+                client, auction, prop, auction.external_id, stats
+            )
+            if detail.get("gone"):
+                suspended = await self._auctions.record_miss(
+                    auction, source="pvp",
+                    suspend_after=int(cfg.get("missing_misses_to_suspend", 2)),
+                )
+                return "suspended" if suspended else "missing"
+            if not detail.get("found"):
+                return "skipped"  # transient error: verify nothing
+            auction_data = {
+                "base_price": detail.get("base_price"),
+                "minimum_bid": detail.get("minimum_bid"),
+                "status": detail.get("status"),
+                "auction_date": detail.get("auction_date"),
+            }
+            if detail.get("winning_bid"):
+                auction.winning_bid = detail["winning_bid"]
+            if detail.get("status"):
+                from app.db.models import AuctionStatus
+
+                auction.status = AuctionStatus(detail["status"])
+            if detail.get("base_price"):
+                auction.base_price = detail["base_price"]
+            if detail.get("minimum_bid"):
+                auction.minimum_bid = detail["minimum_bid"]
+            if detail.get("auction_date"):
+                auction.auction_date = detail["auction_date"]
+            await self._observe(auction, old_snapshot, auction_data, "pvp")
+            await self._compute_analytics(auction, prop)
+            return "refreshed"
+
+        if auction.source == "fallco" and auction.source_url:
+            from app.ingestion.specialist.fallco import parse_detail
+
+            resp = await client.get(auction.source_url)
+            if resp.status_code in (404, 410):
+                suspended = await self._auctions.record_miss(
+                    auction, source="fallco",
+                    suspend_after=int(cfg.get("missing_misses_to_suspend", 2)),
+                )
+                return "suspended" if suspended else "missing"
+            if resp.status_code != 200:
+                return "skipped"
+            record = parse_detail(resp.text, auction.source_url)
+            if record is None:
+                return "skipped"
+            await self._store_public_record(record, stats, count_stats=False)
+            return "refreshed"
+
+        return "skipped"
+
     # ── Analytics ─────────────────────────────────────────────────────────────
 
     async def _compute_analytics(self, auction, prop) -> None:
@@ -774,11 +987,20 @@ class IngestionService:
                     "condition_notes": prop.condition_notes,
                 },
             )
+            # Always replace flags (stale flags must disappear when the risk
+            # does) and persist the weighted score/grade/breakdown: they are
+            # the single source of truth for filter, sort and UI.
+            await self._flags.delete_by_auction(auction.id)
             if risk_result.flags:
-                await self._flags.delete_by_auction(auction.id)
                 await self._flags.create_bulk(
                     [{"auction_id": auction.id, **f.to_db_dict()} for f in risk_result.flags]
                 )
+            auction.risk_score = round(risk_result.total_score, 2)
+            auction.risk_grade = risk_result.grade
+            auction.risk_breakdown = {
+                k: round(v, 2) for k, v in risk_result.breakdown.items()
+            }
+            auction.risk_evaluated_at = datetime.now(timezone.utc)
         except Exception as exc:
             log.warning("ingestion.analytics_error", auction_id=str(auction.id), error=str(exc))
 

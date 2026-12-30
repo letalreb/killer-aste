@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
+import { useUpgradeStore } from '../store/upgradeStore'
 
 function TierBadge({ role }: { readonly role: string }) {
   if (role === 'admin') {
@@ -42,6 +43,12 @@ export function Header() {
 
       <div className="flex items-center gap-3">
         {user?.role && <TierBadge role={user.role} />}
+        <button
+          onClick={() => useUpgradeStore.getState().openUpgrade()}
+          className="text-xs px-2.5 py-1 rounded border border-emerald-600/50 text-emerald-300 hover:bg-emerald-700/20 transition-colors font-medium"
+        >
+          Piani
+        </button>
         {user?.role === 'admin' && (
           <Link
             to="/admin"

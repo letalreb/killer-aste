@@ -9,7 +9,7 @@ export function FavoriteButton({ item, size = 'md' }: Props) {
   const { has, isFull, toggle, maxFavorites } = useFavoritesStore()
   const isFav = has(item.id)
   const full = isFull()
-  const disabled = !isFav && full
+  const atLimit = !isFav && full
 
   const dim = size === 'sm' ? 'w-7 h-7' : 'w-8 h-8'
   const icon = size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'
@@ -22,25 +22,24 @@ export function FavoriteButton({ item, size = 'md' }: Props) {
         e.preventDefault()
         void toggle(item)
       }}
-      disabled={disabled}
       title={
         isFav
           ? 'Rimuovi dai preferiti'
-          : disabled
-          ? `Massimo ${maxFavorites} preferiti raggiunto`
+          : atLimit
+          ? `Limite di ${maxFavorites} preferiti raggiunto — vedi i piani`
           : 'Aggiungi ai preferiti'
       }
       className={`
         ${dim} rounded-full flex items-center justify-center transition-all
         ${isFav
           ? 'bg-rose-500/20 border border-rose-500/50 text-rose-400 hover:bg-rose-500/30'
-          : disabled
-          ? 'bg-slate-800/60 border border-surface-border text-slate-600 cursor-not-allowed'
+          : atLimit
+          ? 'bg-amber-900/30 border border-amber-700/50 text-amber-400 hover:bg-amber-900/50'
           : 'bg-slate-800/60 border border-surface-border text-slate-500 hover:text-rose-400 hover:border-rose-500/50 hover:bg-rose-500/10'
         }
       `}
       aria-pressed={isFav}
-      aria-label={isFav ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}
+      aria-label={isFav ? 'Rimuovi dai preferiti' : atLimit ? 'Limite preferiti raggiunto, vedi i piani' : 'Aggiungi ai preferiti'}
     >
       <svg
         className={icon}

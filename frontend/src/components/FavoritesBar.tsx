@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useFavoritesStore } from '../store/favoritesStore'
+import { useUpgradeStore } from '../store/upgradeStore'
 import { formatCurrency } from '../utils/formatters'
 
 export function FavoritesBar() {
@@ -79,6 +80,21 @@ export function FavoritesBar() {
               )
             })}
           </div>
+
+          {full && (
+            <button
+              type="button"
+              onClick={() =>
+                useUpgradeStore.getState().openUpgrade({
+                  feature: 'max_favorites',
+                  message: `Hai raggiunto il limite di ${maxFavorites} preferiti del tuo piano.`,
+                })
+              }
+              className="flex-shrink-0 text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white transition-colors"
+            >
+              Più preferiti
+            </button>
+          )}
 
           {/* Clear all */}
           <button

@@ -63,8 +63,13 @@ ingestion:
       detail_api_path: "/ric-496b258c-986a1b71/ric-ms/offerta/{id}"
       detail_html_path: "/pvp/it/detail_offerta.page"
       enabled: true
+      # Coverage: 40 pages x 50 = up to 2,000 records/run for the same 40
+      # list requests (was 40x20=800). Detail fetches for new lots are
+      # budgeted separately so discovery cannot starve refresh/public
+      # within the shared daily cap (safe mode: 200 requests/day).
       max_pages_per_run: 40
-      api_page_size: 20
+      api_page_size: 50
+      max_detail_fetches_per_run: 40
       api_body:
         tipoLotto: "IMMOBILI"
         categoriaBene: []
@@ -72,10 +77,38 @@ ingestion:
         coordIndirizzo: ""
         raggioIndirizzo: "25"
 
+  # Re-fetch of known lots (ribassi, date changes, suspensions, outcomes).
+  # Rides along with --source pvp/specialist/all, or standalone:
+  #   python -m scripts.run_ingestion --source refresh
+  # Cadence by time left to the sale; favorites/nearest deadlines first.
+  # Budget math (safe mode, cap 200/day): refresh 25 lots (~25-50 req) +
+  # PVP list 40 + PVP detail <=40 + public ~10 leaves headroom; Fallco
+  # specialist (23 list + <=50 detail) fits on its own run. Including
+  # specialist+refresh in the scheduled GitHub workflow still requires a
+  # workflow edit via PR (see piano §9) — code is ready, schedule is not.
+  refresh:
+    enabled: true
+    max_items_per_run: 25
+    urgent_within_days: 7
+    urgent_interval_hours: 12
+    near_within_days: 30
+    near_interval_hours: 48
+    far_interval_hours: 168
+    missing_misses_to_suspend: 2
+    expired_grace_hours: 24
+
 # ─────────────────────────────────────────────
 #  ROI ENGINE DEFAULTS
 # ─────────────────────────────────────────────
 roi:
+  # Declared fallback area when the source omits m²: renovation/condo costs
+  # are estimated on this instead of silently becoming 0 (ROI inflated),
+  # and the valuation is marked confidence=low (see roi_engine).
+  assumed_area_sqm_by_type:
+    apartment: 80
+    villa: 150
+    commercial: 100
+    other: 80
   renovation:
     light_cost_per_sqm: 400    # cosmetic refresh
     medium_cost_per_sqm: 800   # standard renovation

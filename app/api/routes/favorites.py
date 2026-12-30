@@ -2,13 +2,13 @@
 Favorites (server-side).
 
 GET    /favorites               – the user's favorites + their limit
-PUT    /favorites/{auction_id}  – add (idempotent); 409 when the limit is reached
+PUT    /favorites/{auction_id}  – add (idempotent); 402 upgrade_required at the plan limit
 DELETE /favorites/{auction_id}  – remove (idempotent)
 DELETE /favorites               – remove all
 
-The limit comes from users.max_favorites (set by role) and is enforced here,
-under a row lock on the user, so it cannot be bypassed from the client or by
-concurrent requests.
+The limit comes from the user's plan entitlements (manual per-user override
+in users.max_favorites still wins) and is enforced here, under a row lock on
+the user, so it cannot be bypassed from the client or by concurrent requests.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.routes.auth import get_current_db_user
 from app.db.database import get_db
+from app.billing.entitlements import effective_favorites_limit, plan_for_user, upgrade_required
 from app.db.models import Auction, User, UserFavorite
 
 router = APIRouter(prefix="/favorites", tags=["favorites"])
@@ -57,6 +58,8 @@ def _item(auction: Auction) -> FavoriteItemOut:
 
 
 async def _list(db: AsyncSession, user: User) -> FavoritesOut:
+    plan, _ = await plan_for_user(db, user)
+    limit = effective_favorites_limit(user, plan)
     result = await db.execute(
         select(UserFavorite)
         .options(
@@ -67,7 +70,7 @@ async def _list(db: AsyncSession, user: User) -> FavoritesOut:
         .order_by(UserFavorite.created_at)
     )
     favs = result.scalars().all()
-    return FavoritesOut(max_favorites=user.max_favorites, items=[_item(f.auction) for f in favs])
+    return FavoritesOut(max_favorites=limit, items=[_item(f.auction) for f in favs])
 
 
 @router.get("", response_model=FavoritesOut)
@@ -99,11 +102,9 @@ async def add_favorite(
         count = await db.scalar(
             select(func.count()).select_from(UserFavorite).where(UserFavorite.user_id == user.id)
         )
-        if count >= user.max_favorites:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Favorites limit reached ({user.max_favorites})",
-            )
+        plan, _ = await plan_for_user(db, user)
+        if count >= effective_favorites_limit(user, plan):
+            raise upgrade_required("max_favorites", plan.code)
         db.add(UserFavorite(user_id=user.id, auction_id=auction_id))
         await db.flush()
     return await _list(db, user)

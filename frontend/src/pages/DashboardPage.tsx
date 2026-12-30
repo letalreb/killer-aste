@@ -1,25 +1,33 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { KPIBox } from '../components/KPIBox'
 import { AuctionCard } from '../components/AuctionCard'
 import { FilterPanel } from '../components/FilterPanel'
 import { ActiveFilters, countActiveFilters } from '../components/ActiveFilters'
-import { MapView } from '../components/MapView'
+import { NaturalSearchBar } from '../components/NaturalSearchBar'
 import { useAuctions } from '../hooks/useAuctions'
+import { useAuctionSummary } from '../hooks/useAuctionSummary'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useFavoritesStore } from '../store/favoritesStore'
-import { formatCurrency, getROI, getOverallScore } from '../utils/formatters'
+import { formatCurrency, formatRelative, getROI } from '../utils/formatters'
+import {
+  DEFAULT_FILTERS,
+  filtersFromSearchParams,
+  filtersToSearchParams,
+} from '../utils/filters'
 import type { FilterState } from '../types/api'
 
-const DEFAULT_FILTERS: FilterState = {
-  minRoi: 0,
-  riskLevel: 'all',
-  city: '',
-  minPrice: 0,
-  maxPrice: 0,
-  sortBy: 'date',
-  showPast: false,
-  daysAhead: 30,
-  origin: 'all',
+// Leaflet is heavy: load the map only when the user switches to map view.
+const MapView = lazy(() =>
+  import('../components/MapView').then((m) => ({ default: m.MapView })),
+)
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
 const SKELETON_IDS = Array.from({ length: 6 }, (_, i) => `skeleton-${i}`)
@@ -27,12 +35,46 @@ const SKELETON_IDS = Array.from({ length: 6 }, (_, i) => `skeleton-${i}`)
 type ViewMode = 'cards' | 'map'
 
 export function DashboardPage() {
-  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // Initial filters come from the URL so links are shareable/bookmarkable.
+  const [filters, setFilters] = useState<FilterState>(() =>
+    filtersFromSearchParams(searchParams),
+  )
   const [showFilters, setShowFilters] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('cards')
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false)
 
-  const { items, loading, loadingMore, hasMore, loadMore, error, refresh } = useAuctions(filters)
+  // Debounce filter changes (city/text typing, sliders) before hitting the API.
+  const debouncedFilters = useDebouncedValue(filters, 400)
+
+  // Keep the URL in sync with the (debounced) filters, without reloading.
+  const debouncedKey = JSON.stringify(debouncedFilters)
+  useEffect(() => {
+    const next = filtersToSearchParams(
+      JSON.parse(debouncedKey) as FilterState,
+    ).toString()
+    if (next !== searchParams.toString()) {
+      setSearchParams(next, { replace: true })
+    }
+    // searchParams intentionally omitted: we compare against the live value
+    // and only write when the debounced filters actually changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedKey, setSearchParams])
+
+  const { items, loading, loadingMore, hasMore, loadMore, error, refresh } =
+    useAuctions(debouncedFilters)
+
+  const [summaryRefreshKey, setSummaryRefreshKey] = useState(0)
+  const {
+    summary,
+    loading: summaryLoading,
+    failed: summaryFailed,
+  } = useAuctionSummary(debouncedFilters, summaryRefreshKey)
+
+  const handleRefresh = useCallback(() => {
+    refresh()
+    setSummaryRefreshKey((k) => k + 1)
+  }, [refresh])
 
   const favoriteItems = useFavoritesStore((s) => s.items)
   const favoriteIds = useMemo(() => new Set(favoriteItems.map((i) => i.id)), [favoriteItems])
@@ -43,15 +85,19 @@ export function DashboardPage() {
     [items, showOnlyFavorites, favoriteIds],
   )
 
-  const kpis = useMemo(() => {
+  // Fallback KPIs computed on the loaded page only. Used exclusively when
+  // the summary endpoint fails, and always labelled "sui N caricati".
+  const fallbackKpis = useMemo(() => {
     if (items.length === 0) return null
     const rois = items.map((a) => getROI(a)).filter((r): r is number => r != null)
-    const avgRoi = rois.length ? rois.reduce((a, b) => a + b, 0) / rois.length : 0
-    const bestRoi = rois.length ? Math.max(...rois) : 0
-    const prices = items.map((a) => Number(a.base_price)).filter((p) => !Number.isNaN(p) && p > 0)
-    const avgPrice = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0
-    const topDeal = [...items].sort((a, b) => getOverallScore(b) - getOverallScore(a))[0]
-    return { avgRoi, bestRoi, avgPrice, topCity: topDeal?.property?.city ?? '—' }
+    const prices = items
+      .map((a) => Number(a.base_price))
+      .filter((price) => !Number.isNaN(price) && price > 0)
+    return {
+      medianRoi: median(rois),
+      bestRoi: rois.length ? Math.max(...rois) : null,
+      medianPrice: median(prices),
+    }
   }, [items])
 
   // ── Infinite scroll sentinel ──────────────────────────────────────────────
@@ -84,27 +130,89 @@ export function DashboardPage() {
 
       <main className="flex-1 max-w-[1400px] mx-auto w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
 
-        {/* KPI row */}
-        {kpis && (
+        {/* KPI row — server aggregates over ALL matching auctions.
+            Fallback (summary endpoint down) is labelled as partial. */}
+        {summaryLoading && !summary ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3" aria-busy="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="bg-surface-card border border-surface-border rounded-xl h-[92px] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : summary ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
             <KPIBox
-              label="Aste caricate"
-              value={auctions.length === items.length
-                ? items.length
-                : `${auctions.length} / ${items.length}`}
-              sub={hasMore && !showOnlyFavorites ? 'Scorri per caricare altre' : undefined}
+              label="Aste totali"
+              value={summary.total}
+              sub={
+                summary.latest_update
+                  ? `Aggiornato ${formatRelative(summary.latest_update)}`
+                  : 'Con i filtri attuali'
+              }
               accent="blue"
             />
-            <KPIBox label="ROI medio" value={`${kpis.avgRoi.toFixed(1)}%`} accent="green" />
-            <KPIBox label="Best ROI" value={`${kpis.bestRoi.toFixed(1)}%`} accent="green" />
             <KPIBox
-              label="Prezzo medio"
-              value={formatCurrency(kpis.avgPrice)}
-              sub={`Top: ${kpis.topCity}`}
+              label="ROI mediano"
+              value={summary.median_roi != null ? `${summary.median_roi.toFixed(1)}%` : '—'}
+              sub="Su tutte le aste filtrate"
+              accent="green"
+            />
+            <KPIBox
+              label="Best ROI"
+              value={summary.best_roi != null ? `${summary.best_roi.toFixed(1)}%` : '—'}
+              sub="Su tutte le aste filtrate"
+              accent="green"
+            />
+            <KPIBox
+              label="Prezzo mediano"
+              value={
+                summary.median_base_price != null
+                  ? formatCurrency(summary.median_base_price)
+                  : '—'
+              }
+              sub="Base d'asta, tutte le filtrate"
               accent="amber"
             />
           </div>
-        )}
+        ) : summaryFailed && fallbackKpis ? (
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+              <KPIBox
+                label="Aste caricate"
+                value={items.length}
+                sub={`Parziale: sui ${items.length} caricati`}
+                accent="blue"
+              />
+              <KPIBox
+                label="ROI mediano"
+                value={fallbackKpis.medianRoi != null ? `${fallbackKpis.medianRoi.toFixed(1)}%` : '—'}
+                sub={`Sui ${items.length} caricati`}
+                accent="green"
+              />
+              <KPIBox
+                label="Best ROI"
+                value={fallbackKpis.bestRoi != null ? `${fallbackKpis.bestRoi.toFixed(1)}%` : '—'}
+                sub={`Sui ${items.length} caricati`}
+                accent="green"
+              />
+              <KPIBox
+                label="Prezzo mediano"
+                value={fallbackKpis.medianPrice != null ? formatCurrency(fallbackKpis.medianPrice) : '—'}
+                sub={`Sui ${items.length} caricati`}
+                accent="amber"
+              />
+            </div>
+            <p className="text-[11px] text-amber-400/80">
+              Statistiche complessive non disponibili: valori calcolati solo sulle{' '}
+              {items.length} aste caricate, non sul totale.
+            </p>
+          </div>
+        ) : null}
+
+        {/* Natural-language search, above the manual filters */}
+        <NaturalSearchBar filters={filters} onChange={setFiltersAndReset} />
 
         {/* Layout: sidebar + content */}
         <div className="flex gap-5 items-start">
@@ -127,9 +235,13 @@ export function DashboardPage() {
                 ) : (
                   <>
                     <span className="font-medium text-slate-300">{auctions.length}</span>
-                    <span className="text-slate-500"> aste</span>
+                    <span className="text-slate-500">
+                      {summary && !showOnlyFavorites
+                        ? ` di ${summary.total} aste`
+                        : ' aste'}
+                    </span>
                     {hasMore && !showOnlyFavorites && (
-                      <span className="text-slate-600 ml-1">— altri disponibili</span>
+                      <span className="text-slate-600 ml-1">— scorri per caricarne altre</span>
                     )}
                   </>
                 )}
@@ -183,7 +295,7 @@ export function DashboardPage() {
                 </div>
 
                 <button
-                  onClick={refresh}
+                  onClick={handleRefresh}
                   disabled={loading}
                   className="text-xs text-slate-500 hover:text-slate-300 px-2.5 py-1.5 border border-surface-border rounded-lg hover:border-slate-600 transition-colors disabled:opacity-40"
                 >
@@ -214,7 +326,7 @@ export function DashboardPage() {
               <div className="rounded-xl border border-red-800/50 bg-red-900/20 px-4 py-3 text-red-400 text-sm flex items-center gap-2">
                 <span>⚠</span>
                 <span>{error}</span>
-                <button onClick={refresh} className="ml-auto text-xs underline opacity-70 hover:opacity-100">
+                <button onClick={handleRefresh} className="ml-auto text-xs underline opacity-70 hover:opacity-100">
                   Riprova
                 </button>
               </div>
@@ -256,7 +368,13 @@ export function DashboardPage() {
             {/* Map view */}
             {!loading && viewMode === 'map' && auctions.length > 0 && (
               <div className="h-[calc(100vh-280px)] min-h-[480px] flex">
-                <MapView auctions={auctions} />
+                <Suspense
+                  fallback={
+                    <div className="flex-1 rounded-xl bg-surface-card border border-surface-border animate-pulse" />
+                  }
+                >
+                  <MapView auctions={auctions} />
+                </Suspense>
               </div>
             )}
 
@@ -325,7 +443,7 @@ export function DashboardPage() {
                 onClick={() => setShowFilters(false)}
                 className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-semibold transition-colors"
               >
-                Vedi {auctions.length} aste
+                Vedi {summary ? summary.total : auctions.length} aste
               </button>
             </div>
           </div>

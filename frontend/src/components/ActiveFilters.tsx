@@ -1,5 +1,6 @@
 import type { FilterState } from '../types/api'
-import { formatCurrency } from '../utils/formatters'
+import { formatCurrency, propertyTypeLabel } from '../utils/formatters'
+import { DEFAULT_FILTERS } from '../utils/filters'
 
 interface Chip {
   label: string
@@ -11,22 +12,11 @@ interface Props {
   readonly onChange: (f: FilterState) => void
 }
 
-const DEFAULT: FilterState = {
-  minRoi: 0,
-  riskLevel: 'all',
-  city: '',
-  minPrice: 0,
-  maxPrice: 0,
-  sortBy: 'date',
-  showPast: false,
-  daysAhead: 30,
-  origin: 'all',
-}
-
 const RISK_LABELS: Record<string, string> = {
   low: 'Basso',
   medium: 'Medio',
   high: 'Alto',
+  critical: 'Critico',
 }
 
 export function countActiveFilters(filters: FilterState): number {
@@ -34,11 +24,18 @@ export function countActiveFilters(filters: FilterState): number {
   if (filters.minRoi > 0) n++
   if (filters.riskLevel !== 'all') n++
   if (filters.city) n++
+  if (filters.province) n++
   if (filters.minPrice > 0) n++
   if (filters.maxPrice > 0) n++
   if (filters.origin !== 'all') n++
   if (filters.showPast) n++
-  if (filters.daysAhead !== 30) n++
+  else if (filters.daysAhead !== DEFAULT_FILTERS.daysAhead) n++
+  if (filters.propertyType) n++
+  if (filters.minRooms > 0) n++
+  if (filters.minAreaSqm > 0) n++
+  if (filters.hasElevator != null) n++
+  if (filters.hasParking != null) n++
+  if (filters.hasGarden != null) n++
   return n
 }
 
@@ -56,14 +53,15 @@ export function ActiveFilters({ filters, onChange }: Props) {
   }
   if (filters.showPast) {
     chips.push({ label: 'Incluse date passate', onRemove: () => set('showPast', false) })
-  } else if (filters.daysAhead !== 30) {
+  } else if (filters.daysAhead !== DEFAULT_FILTERS.daysAhead) {
     const label = filters.daysAhead === 7 ? '7 giorni'
       : filters.daysAhead === 90 ? '3 mesi'
         : filters.daysAhead === 365 ? '1 anno'
           : `${filters.daysAhead} giorni`
     chips.push({
       label: `Periodo: prossimi ${label}`,
-      onRemove: () => onChange({ ...filters, daysAhead: 30, showPast: false }),
+      onRemove: () =>
+        onChange({ ...filters, daysAhead: DEFAULT_FILTERS.daysAhead, showPast: false }),
     })
   }
 
@@ -72,12 +70,43 @@ export function ActiveFilters({ filters, onChange }: Props) {
 
   if (filters.riskLevel !== 'all')
     chips.push({
-      label: `Rischio: ${RISK_LABELS[filters.riskLevel] ?? filters.riskLevel}`,
+      label: `Rischio max: ${RISK_LABELS[filters.riskLevel] ?? filters.riskLevel}`,
       onRemove: () => set('riskLevel', 'all'),
     })
 
   if (filters.city)
     chips.push({ label: `Città: ${filters.city}`, onRemove: () => set('city', '') })
+
+  if (filters.province)
+    chips.push({ label: `Provincia: ${filters.province}`, onRemove: () => set('province', '') })
+
+  if (filters.propertyType)
+    chips.push({
+      label: `Tipologia: ${propertyTypeLabel(filters.propertyType)}`,
+      onRemove: () => set('propertyType', ''),
+    })
+
+  if (filters.minRooms > 0)
+    chips.push({ label: `Vani ≥ ${filters.minRooms}`, onRemove: () => set('minRooms', 0) })
+
+  if (filters.minAreaSqm > 0)
+    chips.push({ label: `Superficie ≥ ${filters.minAreaSqm} m²`, onRemove: () => set('minAreaSqm', 0) })
+
+  const amenity = (
+    key: 'hasElevator' | 'hasParking' | 'hasGarden',
+    label: string,
+  ) => {
+    const v = filters[key]
+    if (v != null) {
+      chips.push({
+        label: v ? label : `Senza ${label.toLowerCase()}`,
+        onRemove: () => set(key, null),
+      })
+    }
+  }
+  amenity('hasElevator', 'Ascensore')
+  amenity('hasParking', 'Posto auto')
+  amenity('hasGarden', 'Giardino')
 
   if (filters.minPrice > 0)
     chips.push({ label: `Min: ${formatCurrency(filters.minPrice)}`, onRemove: () => set('minPrice', 0) })
@@ -98,14 +127,14 @@ export function ActiveFilters({ filters, onChange }: Props) {
           <button
             onClick={chip.onRemove}
             className="text-slate-500 hover:text-slate-200 transition-colors leading-none"
-            aria-label="Rimuovi filtro"
+            aria-label={`Rimuovi filtro ${chip.label}`}
           >
             ×
           </button>
         </span>
       ))}
       <button
-        onClick={() => onChange(DEFAULT)}
+        onClick={() => onChange({ ...DEFAULT_FILTERS, sortBy: filters.sortBy })}
         className="text-xs text-slate-500 hover:text-slate-300 transition-colors ml-1"
       >
         Azzera tutto

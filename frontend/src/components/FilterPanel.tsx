@@ -17,7 +17,22 @@ const RISK_OPTIONS: { value: FilterState['riskLevel']; label: string }[] = [
   { value: 'low',    label: 'Basso' },
   { value: 'medium', label: 'Medio' },
   { value: 'high',   label: 'Alto' },
+  { value: 'critical', label: 'Critico' },
 ]
+
+const PROPERTY_TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: 'Tutte le tipologie' },
+  { value: 'apartment', label: 'Appartamento' },
+  { value: 'villa', label: 'Villa' },
+  { value: 'commercial', label: 'Commerciale' },
+  { value: 'land', label: 'Terreno' },
+  { value: 'industrial', label: 'Industriale' },
+  { value: 'garage', label: 'Garage' },
+  { value: 'other', label: 'Altro' },
+]
+
+const INPUT_CLS =
+  'mt-1 w-full bg-surface-card border border-surface-border rounded px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-700'
 
 const ORIGIN_OPTIONS: { value: FilterState['origin']; label: string }[] = [
   { value: 'all',    label: 'Tutte' },
@@ -155,34 +170,149 @@ export function FilterPanel({ filters, onChange }: Props) {
         </div>
       </div>
 
-      {/* Città / Provincia */}
+      {/* Città */}
       <div>
         <label htmlFor="filter-city" className="filter-label">
-          Città / Provincia
+          Città
         </label>
         <input
           id="filter-city"
           type="text"
-          placeholder="es. Milano, MI"
+          placeholder="es. Milano"
           value={filters.city}
           onChange={(e) => set('city', e.target.value)}
-          className="mt-1 w-full bg-surface-card border border-surface-border rounded px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-700"
+          className={INPUT_CLS}
         />
       </div>
 
-      {/* Prezzo max */}
+      {/* Provincia */}
       <div>
-        <label htmlFor="filter-price" className="filter-label">
-          Prezzo max (€)
+        <label htmlFor="filter-province" className="filter-label">
+          Provincia
         </label>
         <input
-          id="filter-price"
-          type="number"
-          placeholder="es. 200000"
-          value={filters.maxPrice || ''}
-          onChange={(e) => set('maxPrice', Number(e.target.value))}
-          className="mt-1 w-full bg-surface-card border border-surface-border rounded px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-700"
+          id="filter-province"
+          type="text"
+          placeholder="es. MI"
+          value={filters.province}
+          onChange={(e) => set('province', e.target.value)}
+          className={INPUT_CLS}
         />
+      </div>
+
+      {/* Tipologia */}
+      <div>
+        <label htmlFor="filter-property-type" className="filter-label">
+          Tipologia
+        </label>
+        <select
+          id="filter-property-type"
+          value={filters.propertyType}
+          onChange={(e) => set('propertyType', e.target.value)}
+          className={INPUT_CLS}
+        >
+          {PROPERTY_TYPE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          {filters.propertyType &&
+            !PROPERTY_TYPE_OPTIONS.some((o) => o.value === filters.propertyType) && (
+              <option value={filters.propertyType}>{filters.propertyType}</option>
+            )}
+        </select>
+      </div>
+
+      {/* Vani / superficie minimi */}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="filter-rooms" className="filter-label">
+            Vani min
+          </label>
+          <input
+            id="filter-rooms"
+            type="number"
+            min={0}
+            placeholder="es. 3"
+            value={filters.minRooms || ''}
+            onChange={(e) => set('minRooms', Number(e.target.value))}
+            className={INPUT_CLS}
+          />
+        </div>
+        <div>
+          <label htmlFor="filter-area" className="filter-label">
+            m² min
+          </label>
+          <input
+            id="filter-area"
+            type="number"
+            min={0}
+            placeholder="es. 80"
+            value={filters.minAreaSqm || ''}
+            onChange={(e) => set('minAreaSqm', Number(e.target.value))}
+            className={INPUT_CLS}
+          />
+        </div>
+      </div>
+
+      {/* Dotazioni */}
+      <div>
+        <span className="filter-label">Dotazioni</span>
+        <div className="mt-1 space-y-1.5">
+          {(
+            [
+              ['hasElevator', 'Ascensore'],
+              ['hasParking', 'Posto auto / garage'],
+              ['hasGarden', 'Giardino'],
+            ] as const
+          ).map(([key, label]) => (
+            <label
+              key={key}
+              className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={filters[key] === true}
+                onChange={(e) => set(key, e.target.checked ? true : null)}
+                className="accent-emerald-500"
+              />
+              {label}
+              {filters[key] === false && (
+                <span className="text-[11px] text-amber-400">(escluso dalla ricerca)</span>
+              )}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Prezzo min / max */}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="filter-price-min" className="filter-label">
+            Prezzo min (€)
+          </label>
+          <input
+            id="filter-price-min"
+            type="number"
+            placeholder="es. 50000"
+            value={filters.minPrice || ''}
+            onChange={(e) => set('minPrice', Number(e.target.value))}
+            className={INPUT_CLS}
+          />
+        </div>
+        <div>
+          <label htmlFor="filter-price" className="filter-label">
+            Prezzo max (€)
+          </label>
+          <input
+            id="filter-price"
+            type="number"
+            placeholder="es. 200000"
+            value={filters.maxPrice || ''}
+            onChange={(e) => set('maxPrice', Number(e.target.value))}
+            className={INPUT_CLS}
+          />
+        </div>
       </div>
     </aside>
   )

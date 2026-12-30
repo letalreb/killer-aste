@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { favoritesApi } from '../api/favorites'
+import { useUpgradeStore } from './upgradeStore'
 
 export interface FavoriteItem {
   id: string
@@ -70,7 +71,14 @@ export const useFavoritesStore = create<FavoritesStore>()((set, get) => ({
       await get().remove(item.id)
       return
     }
-    if (get().isFull()) return
+    if (get().isFull()) {
+      // Never fail silently: explain the limit and show the plans.
+      useUpgradeStore.getState().openUpgrade({
+        feature: 'max_favorites',
+        message: `Hai raggiunto il limite di ${get().maxFavorites} preferiti del tuo piano.`,
+      })
+      return
+    }
     const previous = get().items
     set({ items: [...previous, item], error: null })
     if (SKIP_AUTH) return
@@ -81,8 +89,18 @@ export const useFavoritesStore = create<FavoritesStore>()((set, get) => ({
       const status = (err as { response?: { status?: number } })?.response?.status
       set({
         items: previous,
-        error: status === 409 ? 'Limite preferiti raggiunto' : 'Impossibile aggiungere il preferito',
+        error:
+          status === 409 || status === 402
+            ? 'Limite preferiti raggiunto'
+            : 'Impossibile aggiungere il preferito',
       })
+      // 402 already opened the modal via the API client; legacy 409 opens it here.
+      if (status === 409) {
+        useUpgradeStore.getState().openUpgrade({
+          feature: 'max_favorites',
+          message: 'Hai raggiunto il limite di preferiti del tuo piano.',
+        })
+      }
     }
   },
 

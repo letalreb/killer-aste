@@ -72,8 +72,15 @@ class TestROICalculation:
         }
         assert required_keys.issubset(db_dict.keys())
 
-    def test_zero_area_no_renovation_cost(self, engine):
+    def test_zero_area_estimates_declared_area_cost(self, engine):
+        # Unknown m² must not silently zero renovation (inflated ROI):
+        # costs are estimated on the declared typical area, confidence low.
         result = engine.calculate(100_000, 0, 150_000)
+        assert result.renovation_cost > 0
+        assert result.assumptions["area_assumed"] is True
+
+    def test_zero_area_land_no_renovation_cost(self, engine):
+        result = engine.calculate(100_000, 0, 150_000, property_type="land")
         assert result.renovation_cost == 0.0
 
     def test_renovation_levels(self, engine):

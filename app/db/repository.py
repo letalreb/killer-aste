@@ -13,13 +13,14 @@ from zoneinfo import ZoneInfo
 from typing import Optional, Sequence
 
 import structlog
-from sqlalchemy import delete, func, literal_column, or_, select, update
+from sqlalchemy import case, delete, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import (
     Auction,
+    AuctionPriceHistory,
     AuctionStatus,
     EnrichmentSignal,
     IngestionLog,
@@ -30,6 +31,7 @@ from app.db.models import (
     PublicOpportunity,
     RiskFlag,
     User,
+    UserFavorite,
     UserRole,
     Valuation,
 )
@@ -173,33 +175,14 @@ class AuctionRepository:
         )
         return result.scalar_one_or_none()
 
-    async def list_upcoming(
-        self,
-        status: AuctionStatus = AuctionStatus.SCHEDULED,
-        province: Optional[str] = None,
-        city: Optional[str] = None,
-        min_roi: Optional[float] = None,
-        min_price: Optional[float] = None,
-        max_price: Optional[float] = None,
-        max_risk_grade: Optional[str] = None,
-        sort_by: str = "date",
-        auction_date_from: Optional[datetime] = None,
-        auction_date_to: Optional[datetime] = None,
-        origin: Optional[str] = None,
-        limit: int = 200,
-        offset: int = 0,
-    ) -> Sequence[Auction]:
-        q = (
-            select(Auction)
-            .join(Property, Property.id == Auction.property_id)
-            .options(
-                selectinload(Auction.property),
-                selectinload(Auction.valuations),
-                selectinload(Auction.risk_flags),
-            )
-            .where(Auction.status == status)
-        )
-
+    @staticmethod
+    def _apply_filters(q, *, province=None, city=None, min_roi=None,
+                       min_price=None, max_price=None, max_risk_grade=None,
+                       auction_date_from=None, auction_date_to=None,
+                       origin=None, property_type=None, min_rooms=None,
+                       min_area_sqm=None, has_elevator=None, has_parking=None,
+                       has_garden=None):
+        """Shared filter set for list + summary, so KPIs match the list."""
         if province:
             q = q.where(Property.province == province.upper())
         if city:
@@ -221,6 +204,18 @@ class AuctionRepository:
             q = q.where(Auction.auction_date >= auction_date_from)
         if auction_date_to is not None:
             q = q.where(Auction.auction_date <= auction_date_to)
+        if property_type:
+            q = q.where(Property.property_type == property_type)
+        if min_rooms is not None:
+            q = q.where(Property.rooms >= min_rooms)
+        if min_area_sqm is not None:
+            q = q.where(Property.area_sqm >= min_area_sqm)
+        if has_elevator is not None:
+            q = q.where(Property.has_elevator.is_(has_elevator))
+        if has_parking is not None:
+            q = q.where(Property.has_parking.is_(has_parking))
+        if has_garden is not None:
+            q = q.where(Property.has_garden.is_(has_garden))
 
         if min_roi is not None:
             roi_filter_subq = select(Valuation.auction_id).where(
@@ -229,13 +224,64 @@ class AuctionRepository:
             q = q.where(Auction.id.in_(roi_filter_subq))
 
         if max_risk_grade and max_risk_grade != "all":
-            threshold = 30.0 if max_risk_grade == "low" else 60.0
-            risk_score_subq = (
+            # Grade thresholds mirror config risk.thresholds (medium 60,
+            # high 80, critical 90): "low" keeps only LOW-grade auctions, etc.
+            # The persisted weighted score is the source of truth; legacy rows
+            # evaluated before it existed fall back to the capped flag sum.
+            threshold = {"low": 60.0, "medium": 80.0, "high": 90.0}[max_risk_grade]
+            legacy_flag_sum = (
                 select(func.coalesce(func.sum(RiskFlag.score_contribution), 0))
                 .where(RiskFlag.auction_id == Auction.id)
                 .scalar_subquery()
             )
-            q = q.where(risk_score_subq < threshold)
+            effective_risk = func.coalesce(
+                Auction.risk_score, func.least(legacy_flag_sum, 100)
+            )
+            q = q.where(effective_risk < threshold)
+        return q
+
+    async def list_upcoming(
+        self,
+        status: AuctionStatus = AuctionStatus.SCHEDULED,
+        province: Optional[str] = None,
+        city: Optional[str] = None,
+        min_roi: Optional[float] = None,
+        min_price: Optional[float] = None,
+        max_price: Optional[float] = None,
+        max_risk_grade: Optional[str] = None,
+        sort_by: str = "date",
+        auction_date_from: Optional[datetime] = None,
+        auction_date_to: Optional[datetime] = None,
+        origin: Optional[str] = None,
+        property_type: Optional[str] = None,
+        min_rooms: Optional[int] = None,
+        min_area_sqm: Optional[float] = None,
+        has_elevator: Optional[bool] = None,
+        has_parking: Optional[bool] = None,
+        has_garden: Optional[bool] = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> Sequence[Auction]:
+        q = (
+            select(Auction)
+            .join(Property, Property.id == Auction.property_id)
+            .options(
+                selectinload(Auction.property),
+                selectinload(Auction.valuations),
+                selectinload(Auction.risk_flags),
+                selectinload(Auction.price_history),
+            )
+            .where(Auction.status == status)
+        )
+        q = self._apply_filters(
+            q, province=province, city=city, min_roi=min_roi,
+            min_price=min_price, max_price=max_price,
+            max_risk_grade=max_risk_grade,
+            auction_date_from=auction_date_from, auction_date_to=auction_date_to,
+            origin=origin, property_type=property_type, min_rooms=min_rooms,
+            min_area_sqm=min_area_sqm, has_elevator=has_elevator,
+            has_parking=has_parking, has_garden=has_garden,
+        )
 
         if sort_by in ("roi", "score"):
             roi_order_subq = (
@@ -245,7 +291,18 @@ class AuctionRepository:
                 .limit(1)
                 .scalar_subquery()
             )
-            q = q.order_by(roi_order_subq.desc().nulls_last())
+            if sort_by == "roi":
+                q = q.order_by(roi_order_subq.desc().nulls_last())
+            else:
+                # Opportunity score: ROI penalised by risk (unknown risk =
+                # neutral 50). Transparent and decomposable, not a black box:
+                # score = roi_percentage - 0.5 * risk_score.
+                opportunity = case(
+                    (roi_order_subq.is_(None), None),
+                    else_=roi_order_subq
+                    - 0.5 * func.coalesce(Auction.risk_score, 50),
+                )
+                q = q.order_by(opportunity.desc().nulls_last())
         elif sort_by == "price":
             q = q.order_by(Auction.base_price.asc().nulls_last())
         else:
@@ -253,12 +310,284 @@ class AuctionRepository:
 
         return (await self._session.execute(q.limit(limit).offset(offset))).scalars().all()
 
+    # ── Data trust: observations, refresh candidates, reconciliation ─────────
+
+    @staticmethod
+    def snapshot_of(auction: Optional[Auction]):
+        """Immutable copy of the facts an observation can change (or None)."""
+        from app.ingestion.freshness import Snapshot
+
+        if auction is None:
+            return None
+        return Snapshot(
+            base_price=auction.base_price,
+            minimum_bid=auction.minimum_bid,
+            status=auction.status.value if auction.status else None,
+            auction_date=auction.auction_date,
+        )
+
+    async def record_observation(
+        self,
+        auction: Auction,
+        old_snapshot,
+        *,
+        base_price=None,
+        minimum_bid=None,
+        status: Optional[str] = None,
+        auction_date=None,
+        source: str,
+        now: Optional[datetime] = None,
+    ) -> list[str]:
+        """
+        Register one source observation of ``auction`` (already upserted).
+
+        Updates freshness, the price summary (first price, total ribasso,
+        change count) and appends a history row when price/status/date
+        actually changed.  Fields the source omitted (None) keep their
+        stored values.  Returns the change types detected.
+        """
+        from app.ingestion.freshness import Snapshot, detect_changes, price_drop_pct
+
+        now = now or datetime.now(timezone.utc)
+        new = Snapshot(
+            base_price=base_price if base_price is not None else auction.base_price,
+            minimum_bid=minimum_bid if minimum_bid is not None else auction.minimum_bid,
+            status=status or (auction.status.value if auction.status else None),
+            auction_date=auction_date if auction_date is not None else auction.auction_date,
+        )
+        # An omission at the source must not erase known data.
+        if base_price is None and old_snapshot is not None:
+            auction.base_price = old_snapshot.base_price
+        if auction_date is None and old_snapshot is not None:
+            auction.auction_date = old_snapshot.auction_date
+
+        changes = detect_changes(old_snapshot, new)
+        if auction.first_base_price is None and new.base_price is not None:
+            auction.first_base_price = new.base_price
+        if any(c in changes for c in ("price_drop", "price_increase", "price_set")):
+            auction.price_change_count = (auction.price_change_count or 0) + 1
+            auction.last_price_change_at = now
+        drop = price_drop_pct(auction.first_base_price, new.base_price)
+        if drop is not None:
+            auction.price_drop_pct = drop
+        auction.last_verified_at = now
+        auction.consecutive_misses = 0
+        auction.verification_state = "verified"
+
+        if changes:
+            self._session.add(
+                AuctionPriceHistory(
+                    auction_id=auction.id,
+                    observed_at=now,
+                    base_price=new.base_price,
+                    minimum_bid=new.minimum_bid,
+                    status=new.status,
+                    auction_date=new.auction_date,
+                    change_type=",".join(changes),
+                    source=source,
+                )
+            )
+            await self._session.flush()
+        return changes
+
+    async def record_miss(
+        self, auction: Auction, *, source: str, suspend_after: int = 2,
+        now: Optional[datetime] = None,
+    ) -> bool:
+        """
+        The detail page is gone at the source.  Returns True when the lot
+        was suspended (``suspend_after`` consecutive misses): better hidden
+        than presented as active with data we can no longer verify.
+        """
+        now = now or datetime.now(timezone.utc)
+        auction.consecutive_misses = (auction.consecutive_misses or 0) + 1
+        auction.verification_state = "missing"
+        suspended = False
+        if (
+            auction.consecutive_misses >= suspend_after
+            and auction.status in (AuctionStatus.SCHEDULED, AuctionStatus.ONGOING)
+        ):
+            auction.status = AuctionStatus.SUSPENDED
+            suspended = True
+        self._session.add(
+            AuctionPriceHistory(
+                auction_id=auction.id,
+                observed_at=now,
+                base_price=auction.base_price,
+                minimum_bid=auction.minimum_bid,
+                status=auction.status.value if auction.status else None,
+                auction_date=auction.auction_date,
+                change_type="missing",
+                source=source,
+                extra={"consecutive_misses": auction.consecutive_misses,
+                       "suspended": suspended},
+            )
+        )
+        await self._session.flush()
+        return suspended
+
+    async def refresh_candidates(
+        self, *, sources: list[str], cfg: dict, now: Optional[datetime] = None,
+        pool_limit: int = 500,
+    ) -> list[Auction]:
+        """Open lots due for re-verification, in refresh-priority order."""
+        from app.ingestion.freshness import is_due_for_refresh, refresh_priority
+
+        now = now or datetime.now(timezone.utc)
+        favorites = (
+            select(UserFavorite.auction_id, func.count().label("n"))
+            .group_by(UserFavorite.auction_id)
+            .subquery()
+        )
+        result = await self._session.execute(
+            select(Auction, func.coalesce(favorites.c.n, 0), Property.market_value_estimate)
+            .join(Property, Property.id == Auction.property_id)
+            .outerjoin(favorites, favorites.c.auction_id == Auction.id)
+            .options(selectinload(Auction.property))
+            .where(
+                Auction.source.in_(sources),
+                Auction.status.in_([AuctionStatus.SCHEDULED, AuctionStatus.ONGOING]),
+            )
+            .order_by(Auction.auction_date.asc().nulls_last())
+            .limit(pool_limit)
+        )
+        due = []
+        for auction, fav_count, appraisal in result.all():
+            if is_due_for_refresh(
+                status=auction.status.value if auction.status else None,
+                auction_date=auction.auction_date,
+                last_verified_at=auction.last_verified_at,
+                now=now, cfg=cfg,
+            ):
+                due.append((auction, int(fav_count or 0), appraisal is not None))
+        due.sort(key=lambda item: refresh_priority(
+            auction_date=item[0].auction_date,
+            base_price=item[0].base_price,
+            favorites_count=item[1],
+            has_appraisal=item[2],
+            now=now,
+        ))
+        return [auction for auction, _, _ in due]
+
+    async def reconcile(self, *, cfg: dict, now: Optional[datetime] = None) -> dict:
+        """
+        DB-only reconciliation (no network): expire open lots whose sale
+        date passed unverified, and mark open lots past their cadence stale.
+        Returns counts.  Caller commits.
+        """
+        from app.ingestion.freshness import reconcile_status, verification_state
+
+        now = now or datetime.now(timezone.utc)
+        result = await self._session.execute(
+            select(Auction).where(
+                Auction.status.in_([AuctionStatus.SCHEDULED, AuctionStatus.ONGOING])
+            )
+        )
+        expired = stale = 0
+        for auction in result.scalars().all():
+            status_value = auction.status.value if auction.status else None
+            new_status = reconcile_status(
+                status=status_value,
+                auction_date=auction.auction_date,
+                last_verified_at=auction.last_verified_at,
+                now=now, cfg=cfg,
+            )
+            if new_status:
+                auction.status = AuctionStatus(new_status)
+                auction.verification_state = "stale"
+                expired += 1
+                self._session.add(
+                    AuctionPriceHistory(
+                        auction_id=auction.id,
+                        observed_at=now,
+                        base_price=auction.base_price,
+                        minimum_bid=auction.minimum_bid,
+                        status=new_status,
+                        auction_date=auction.auction_date,
+                        change_type="reconciled_expired",
+                        source=auction.source,
+                    )
+                )
+                continue
+            state = verification_state(
+                status=status_value,
+                auction_date=auction.auction_date,
+                last_verified_at=auction.last_verified_at,
+                consecutive_misses=auction.consecutive_misses or 0,
+                now=now, cfg=cfg,
+            )
+            if state != auction.verification_state:
+                auction.verification_state = state
+                if state == "stale":
+                    stale += 1
+        await self._session.flush()
+        return {"expired": expired, "marked_stale": stale}
+
+    async def price_history(self, auction_id: uuid.UUID) -> Sequence[AuctionPriceHistory]:
+        result = await self._session.execute(
+            select(AuctionPriceHistory)
+            .where(AuctionPriceHistory.auction_id == auction_id)
+            .order_by(AuctionPriceHistory.observed_at.asc())
+        )
+        return result.scalars().all()
+
     async def count_by_status(self) -> dict[str, int]:
         from sqlalchemy import func
         rows = await self._session.execute(
             select(Auction.status, func.count().label("n")).group_by(Auction.status)
         )
         return {row.status.value: row.n for row in rows}
+
+    async def summary(
+        self, *, status: AuctionStatus = AuctionStatus.SCHEDULED, **filters
+    ) -> dict:
+        """Honest KPIs over the *whole* filtered set, not the loaded page.
+
+        Median ROI/price use the latest valuation per auction. ``total`` is
+        the denominator the UI must show next to every KPI.
+        """
+        base = (
+            select(Auction.id)
+            .join(Property, Property.id == Auction.property_id)
+            .where(Auction.status == status)
+        )
+        base = self._apply_filters(base, **filters).subquery()
+
+        latest_roi = (
+            select(Valuation.roi_percentage)
+            .where(Valuation.auction_id == Auction.id)
+            .order_by(Valuation.created_at.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        row = (
+            await self._session.execute(
+                select(
+                    func.count().label("total"),
+                    func.percentile_cont(0.5)
+                    .within_group(latest_roi)
+                    .label("median_roi"),
+                    func.max(latest_roi).label("best_roi"),
+                    func.percentile_cont(0.5)
+                    .within_group(Auction.base_price)
+                    .label("median_base_price"),
+                    func.max(Auction.updated_at).label("latest_update"),
+                )
+                .select_from(Auction)
+                .where(Auction.id.in_(select(base.c.id)))
+            )
+        ).one()
+        return {
+            "total": int(row.total or 0),
+            "median_roi": float(row.median_roi) if row.median_roi is not None else None,
+            "best_roi": float(row.best_roi) if row.best_roi is not None else None,
+            "median_base_price": (
+                float(row.median_base_price)
+                if row.median_base_price is not None
+                else None
+            ),
+            "latest_update": row.latest_update,
+        }
 
 
 class ValuationRepository:

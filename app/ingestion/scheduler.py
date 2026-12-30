@@ -27,10 +27,16 @@ _scheduler: AsyncIOScheduler | None = None
 
 
 async def _run_ingestion_job() -> None:
+    from app.ingestion.lock import IngestionAlreadyRunning, ingestion_lock
+
     log.info("scheduler.job_fired")
-    async with AsyncSessionFactory() as session:
-        service = IngestionService(session)
-        result = await service.run(source="pvp")
+    try:
+        async with ingestion_lock(), AsyncSessionFactory() as session:
+            service = IngestionService(session)
+            result = await service.run(source="pvp")
+    except IngestionAlreadyRunning:
+        log.warning("scheduler.job_skipped_already_running")
+        return
     log.info("scheduler.job_done", **result)
 
 
