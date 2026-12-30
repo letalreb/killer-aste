@@ -114,11 +114,26 @@ class ROIEngine:
             assumed_mv = False
 
         # ── Renovation cost ────────────────────────────────────────────────────
+        # Unknown area must not mean zero renovation/condo costs (that
+        # inflates ROI exactly where data is weakest): estimate on a
+        # declared typical area for the type and mark confidence low.
         reno_cfg = self._cfg["renovation"]
         cost_per_sqm = reno_cfg.get(f"{renovation_level}_cost_per_sqm", 800)
         renovable = reno_cfg.get("property_types", ["apartment", "villa", "commercial", "other"])
+        area_assumed = False
+        assumed_area_sqm = None
+        effective_area_sqm = area_sqm
+        if area_sqm <= 0 and property_type in renovable:
+            assumed_area_sqm = float(
+                (self._cfg.get("assumed_area_sqm_by_type") or {}).get(
+                    property_type, 80
+                )
+            )
+            effective_area_sqm = assumed_area_sqm
+            area_assumed = True
         renovation_cost = (
-            area_sqm * cost_per_sqm if area_sqm > 0 and property_type in renovable else 0.0
+            effective_area_sqm * cost_per_sqm
+            if effective_area_sqm > 0 and property_type in renovable else 0.0
         )
 
         # ── Taxes ──────────────────────────────────────────────────────────────
@@ -148,7 +163,7 @@ class ROIEngine:
         condo_arrears = 0.0
         if property_type in exit_cfg.get("condo_property_types", ["apartment"]):
             if condo_annual_fees is None:
-                condo_annual_fees = area_sqm * float(exit_cfg.get("condo_fee_per_sqm_year", 0))
+                condo_annual_fees = effective_area_sqm * float(exit_cfg.get("condo_fee_per_sqm_year", 0))
             condo_arrears = condo_annual_fees * float(exit_cfg.get("condo_arrears_years", 2))
 
         # ── Totals ─────────────────────────────────────────────────────────────
@@ -190,7 +205,26 @@ class ROIEngine:
             total_acquisition / annual_rental_proxy if annual_rental_proxy > 0 else 999.0
         )
 
+        # Confidence: how much of this ROI rests on assumed inputs.
+        confidence_reasons = []
+        if assumed_mv:
+            confidence_reasons.append("market_value_assumed")
+        if area_assumed:
+            confidence_reasons.append("area_assumed")
+        if purchase_price <= 0:
+            confidence_reasons.append("base_price_missing")
+        confidence = (
+            "low" if len(confidence_reasons) >= 2 or purchase_price <= 0
+            else "medium" if confidence_reasons
+            else "high"
+        )
+
         assumptions = {
+            "confidence": confidence,
+            "confidence_reasons": confidence_reasons,
+            "area_assumed": area_assumed,
+            "assumed_area_sqm": assumed_area_sqm,
+            "effective_area_sqm": effective_area_sqm or None,
             "renovation_level": renovation_level,
             "cost_per_sqm": cost_per_sqm,
             "is_primary_residence": is_primary_residence,

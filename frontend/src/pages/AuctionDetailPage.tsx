@@ -10,13 +10,14 @@ import {
   formatRelative,
   formatPct,
   getROI,
-  getRiskGrade,
   getRiskScore,
+  resolveRiskGrade,
   getOverallScore,
   propertyTypeLabel,
   auctionTypeLabel,
 } from '../utils/formatters'
 import { RiskBadge } from '../components/RiskBadge'
+import { PriceHistorySection, ValuationTrustNote } from '../components/DataTrust'
 
 function Row({ label, value }: { label: string; value?: string | number | null }) {
   return (
@@ -108,8 +109,12 @@ function AuctionDetail({ auction }: { auction: Auction }) {
   const val = auction.valuations?.[0]
   const roi = getROI(auction)
   const riskScore = getRiskScore(auction)
-  const riskGrade = getRiskGrade(riskScore)
+  const riskGrade = resolveRiskGrade(auction)
   const overallScore = getOverallScore(auction)
+  // Assumption keys already surfaced as trust notes — keep them out of the raw breakdown.
+  const breakdownEntries = Object.entries(val?.assumptions ?? {}).filter(
+    ([k]) => !['market_value_assumed', 'confidence', 'confidence_reasons', 'area_assumed', 'assumed_area_sqm'].includes(k)
+  )
 
   return (
     <div className="space-y-6">
@@ -158,7 +163,7 @@ function AuctionDetail({ auction }: { auction: Auction }) {
         </div>
         <div className="rounded-xl bg-slate-900 border border-surface-border p-4 text-center">
           <div className="text-[10px] text-slate-600 uppercase tracking-wider mb-1.5">Rischio</div>
-          <RiskBadge grade={riskGrade} />
+          <RiskBadge grade={riskGrade} score={riskScore} />
         </div>
         <div className="rounded-xl bg-slate-900 border border-surface-border p-4 text-center">
           <div className="text-[10px] text-slate-600 uppercase tracking-wider mb-1.5">Payback</div>
@@ -177,7 +182,7 @@ function AuctionDetail({ auction }: { auction: Auction }) {
           />
           <Row label="Offerta minima" value={formatCurrency(auction.minimum_bid)} />
           <Row
-            label={val?.assumptions?.market_value_assumed ? 'Valore di mercato (stimato ×1.3)' : 'Valore di mercato'}
+            label={val?.assumptions?.market_value_assumed ? 'Valore di mercato (stimato ×1,3)' : 'Valore di mercato'}
             value={
               val?.market_value != null
                 ? val?.assumptions?.market_value_assumed
@@ -191,16 +196,20 @@ function AuctionDetail({ auction }: { auction: Auction }) {
         </div>
         {Boolean(val?.assumptions?.market_value_assumed) && (
           <p className="text-xs text-amber-600 mt-2 px-1">
-            ⚠ Valore di mercato non disponibile nell'API — stimato come prezzo base × 1.3 (approssimazione conservativa).
+            ⚠ Valore di mercato non disponibile nell'API — stimato come prezzo base × 1,3 (approssimazione conservativa).
           </p>
         )}
+        <ValuationTrustNote assumptions={val?.assumptions} className="mt-2" />
       </Section>
 
+      {/* Price history + verification freshness */}
+      <PriceHistorySection auction={auction} large />
+
       {/* ROI Breakdown */}
-      {val?.assumptions && (
+      {breakdownEntries.length > 0 && (
         <Section title="Breakdown ROI">
           <div className="rounded-xl border border-surface-border overflow-hidden">
-            {Object.entries(val.assumptions).map(([k, v]) => (
+            {breakdownEntries.map(([k, v]) => (
               <Row
                 key={k}
                 label={k.replace(/_/g, ' ')}
@@ -209,7 +218,13 @@ function AuctionDetail({ auction }: { auction: Auction }) {
                     ? k.includes('pct') || k.includes('roi')
                       ? formatPct(v)
                       : formatCurrency(v)
-                    : String(v)
+                    : Array.isArray(v)
+                      ? v.join(' · ')
+                      : typeof v === 'boolean'
+                        ? v
+                          ? 'Sì'
+                          : 'No'
+                        : String(v)
                 }
               />
             ))}

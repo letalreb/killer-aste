@@ -32,13 +32,16 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 async def _run_ingestion_background(source: str, dry_run: bool, force: bool) -> None:
     from app.ingestion.ingestion_service import IngestionService
+    from app.ingestion.lock import IngestionAlreadyRunning, ingestion_lock
     try:
-        async with AsyncSessionFactory() as session:
+        async with ingestion_lock(), AsyncSessionFactory() as session:
             # dry_run is passed explicitly: settings are cached, so mutating
             # os.environ at runtime would have no effect.
             service = IngestionService(session, dry_run=dry_run)
             result = await service.run(source=source, force=force)
         log.info("admin.ingestion_complete", **result)
+    except IngestionAlreadyRunning:
+        log.warning("admin.ingestion_skipped_already_running", source=source)
     except Exception as exc:
         log.error("admin.ingestion_error", error=str(exc))
 
@@ -49,6 +52,11 @@ async def trigger_ingestion(
     background_tasks: BackgroundTasks,
     admin: UserOut = Depends(require_admin),
 ) -> dict:
+    from app.ingestion.lock import ingestion_running
+    if ingestion_running():
+        raise HTTPException(
+            status_code=409, detail="An ingestion run is already in progress"
+        )
     background_tasks.add_task(
         _run_ingestion_background, body.source, body.dry_run, body.force
     )

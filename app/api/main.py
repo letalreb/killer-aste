@@ -18,14 +18,17 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import (
     admin,
+    ai,
     analytics,
     auctions,
     auth,
+    billing,
     enrichment,
     favorites,
     properties,
 )
-from app.api.routes.auth import get_current_user
+from app.api.rate_limit import RateLimitMiddleware
+from app.api.routes.auth import get_current_user, require_admin
 from app.config.settings import get_settings
 from app.ingestion.scheduler import start_scheduler, stop_scheduler
 
@@ -128,11 +131,20 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-# ── Prometheus metrics ────────────────────────────────────────────────────────
+app.add_middleware(
+    RateLimitMiddleware,
+    api_per_minute=settings.rate_limit_api_per_minute,
+    auth_per_minute=settings.rate_limit_auth_per_minute,
+)
+
+# ── Prometheus metrics (admin-only unless METRICS_REQUIRE_AUTH=false) ────────
 if settings.enable_metrics:
     try:
         from prometheus_fastapi_instrumentator import Instrumentator
-        Instrumentator().instrument(app).expose(app, endpoint="/metrics")
+        _metrics_deps = [Depends(require_admin)] if settings.metrics_require_auth else []
+        Instrumentator().instrument(app).expose(
+            app, endpoint="/metrics", dependencies=_metrics_deps
+        )
     except ImportError:
         pass
 
@@ -146,6 +158,8 @@ app.include_router(analytics.router, prefix="/api/v1", dependencies=_auth_dep)
 app.include_router(admin.router, prefix="/api/v1")
 app.include_router(enrichment.router, prefix="/api/v1")
 app.include_router(favorites.router, prefix="/api/v1")
+app.include_router(billing.router, prefix="/api/v1")
+app.include_router(ai.router, prefix="/api/v1")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

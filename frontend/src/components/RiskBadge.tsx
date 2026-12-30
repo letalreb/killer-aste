@@ -22,10 +22,12 @@ const config: Record<RiskGrade, { label: string; cls: string }> = {
 
 interface Props {
   grade: RiskGrade
+  /** Optional 0–100 risk score shown next to the grade. */
+  score?: number | null
   small?: boolean
 }
 
-export function RiskBadge({ grade, small }: Props) {
+export function RiskBadge({ grade, score, small }: Props) {
   const { label, cls } = config[grade]
   return (
     <span
@@ -36,6 +38,9 @@ export function RiskBadge({ grade, small }: Props) {
       )}
     >
       {label}
+      {score != null && Number.isFinite(score) && (
+        <span className="ml-1 opacity-70 tabular-nums">{Math.round(score)}</span>
+      )}
     </span>
   )
 }

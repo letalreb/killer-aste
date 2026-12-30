@@ -78,6 +78,16 @@ class RiskFlagOut(OrmModel):
 #  Auction
 # ─────────────────────────────────────────────────────────────────────────────
 
+class PriceHistoryOut(OrmModel):
+    observed_at: datetime
+    base_price: Optional[Decimal] = None
+    minimum_bid: Optional[Decimal] = None
+    status: Optional[str] = None
+    auction_date: Optional[datetime] = None
+    change_type: str
+    source: str
+
+
 class AuctionOut(OrmModel):
     id: uuid.UUID
     external_id: str
@@ -92,6 +102,18 @@ class AuctionOut(OrmModel):
     deposit_required: Optional[Decimal] = None
     auction_date: Optional[datetime] = None
     auction_deadline: Optional[datetime] = None
+    risk_score: Optional[Decimal] = None
+    risk_grade: Optional[str] = None
+    risk_breakdown: Optional[dict] = None
+    risk_evaluated_at: Optional[datetime] = None
+    # Data trust: freshness + ribasso summary (see ingestion/freshness.py)
+    first_base_price: Optional[Decimal] = None
+    price_drop_pct: Optional[Decimal] = None
+    price_change_count: int = 0
+    last_price_change_at: Optional[datetime] = None
+    last_verified_at: Optional[datetime] = None
+    verification_state: str = "unverified"
+    price_history: list[PriceHistoryOut] = []
     source_url: Optional[str] = None
     property: Optional[PropertyOut] = None
     valuations: list[ValuationOut] = []
@@ -157,7 +179,7 @@ class ROICalculationResponse(BaseModel):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class IngestionTriggerRequest(BaseModel):
-    source: Literal["pvp", "enrichment", "public", "specialist", "all"] = "pvp"
+    source: Literal["pvp", "enrichment", "public", "specialist", "refresh", "reconcile", "all"] = "pvp"
     dry_run: bool = False
     # Run even if the previous run was stopped by an HTTP 403 from the source.
     force: bool = False

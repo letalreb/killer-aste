@@ -165,7 +165,9 @@ class TestFavorites:
         assert r.status_code == 200
         assert len(r.json()["items"]) == 2
         r = await c.put(f"/api/v1/favorites/{a[2]}", headers=h)
-        assert r.status_code == 409
+        # Plan limit reached: structured 402 for the paywall UI.
+        assert r.status_code == 402
+        assert r.json()["detail"]["code"] == "upgrade_required"
 
     async def test_add_is_idempotent_and_remove_works(self, ctx):
         c, h, a = ctx["client"], ctx["std"], ctx["auctions"]

@@ -85,6 +85,35 @@ class Settings(BaseSettings):
 
     # ── Monitoring ────────────────────────────────────────────────────────────
     enable_metrics: bool = Field(default=True, alias="ENABLE_METRICS")
+    # /metrics requires an admin bearer token unless explicitly disabled
+    # (e.g. a private network where the scraper cannot send one).
+    metrics_require_auth: bool = Field(default=True, alias="METRICS_REQUIRE_AUTH")
+
+    # ── Rate limiting (per IP, per minute, in-process) ────────────────────────
+    rate_limit_api_per_minute: int = Field(
+        default=300, alias="RATE_LIMIT_API_PER_MINUTE"
+    )
+    rate_limit_auth_per_minute: int = Field(
+        default=20, alias="RATE_LIMIT_AUTH_PER_MINUTE"
+    )
+
+    # ── LLM (optional; deterministic fallbacks always work without it) ───────
+    # Keys come only from the environment, never from code or the repo.
+    llm_enabled: bool = Field(default=False, alias="LLM_ENABLED")
+    llm_provider: str = Field(default="openai_compatible", alias="LLM_PROVIDER")
+    llm_api_key: str = Field(default="", alias="LLM_API_KEY")
+    llm_base_url: str = Field(
+        default="https://api.openai.com/v1", alias="LLM_BASE_URL"
+    )
+    llm_model_small: str = Field(default="", alias="LLM_MODEL_SMALL")
+    llm_timeout_seconds: float = Field(default=10.0, alias="LLM_TIMEOUT_SECONDS")
+
+    # ── Billing (abstract provider; no real keys in the repo) ─────────────────
+    # "none" = checkout disabled, "fake" = local/test provider, "stripe" =
+    # Stripe-ready adapter (requires STRIPE_SECRET_KEY from env to activate).
+    billing_provider: str = Field(default="none", alias="BILLING_PROVIDER")
+    stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
+    stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
 
     # ── CORS ──────────────────────────────────────────────────────────────────
     frontend_url: str = Field(default="", alias="FRONTEND_URL")

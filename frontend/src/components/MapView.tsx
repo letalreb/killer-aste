@@ -4,7 +4,8 @@ import { MapContainer, TileLayer, useMap } from 'react-leaflet'
 import MarkerClusterGroup from 'react-leaflet-cluster'
 import L from 'leaflet'
 import type { Auction } from '../types/api'
-import { getROI, getRiskGrade, getRiskScore, formatCurrency, getOverallScore } from '../utils/formatters'
+import { getROI, resolveRiskGrade, formatCurrency, getOverallScore } from '../utils/formatters'
+import { escapeHtml } from '../utils/escapeHtml'
 
 // Fix Leaflet's broken default icon paths when bundled with Vite
 import iconUrl from 'leaflet/dist/images/marker-icon.png'
@@ -32,10 +33,10 @@ function makeIcon(roi: number | null): L.DivIcon {
     className: '',
     html: `<div style="
       width:${size}px;height:${size}px;
-      background:${color};
+      background:${escapeHtml(color)};
       border:2px solid rgba(255,255,255,0.5);
       border-radius:50%;
-      box-shadow:0 0 6px ${color}88;
+      box-shadow:0 0 6px ${escapeHtml(color)}88;
     "></div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
@@ -59,40 +60,45 @@ function FitBounds({ points }: { points: [number, number][] }) {
 }
 
 // ── Popup content (plain HTML string — no JSX in Leaflet popups) ─────────────
+// Every interpolated value goes through escapeHtml: city/address/province and
+// the id come from external sources and must never be injected as raw HTML.
 function popupHtml(auction: Auction, roi: number | null): string {
   const prop = auction.property
   const score = getOverallScore(auction)
-  const riskGrade = getRiskGrade(getRiskScore(auction))
+  const riskGrade = resolveRiskGrade(auction)
   const riskLabel: Record<string, string> = {
     low: 'Basso', medium: 'Medio', high: 'Alto', critical: 'Critico',
   }
+  const cityLine = `${prop?.city ?? ''}${prop?.province ? ` (${prop.province})` : ''}`
+  const title = prop?.address ?? prop?.city ?? '—'
+  const detailHref = `/auctions/${encodeURIComponent(auction.id)}`
   return `
     <div style="font-family:system-ui,sans-serif;min-width:200px">
       <div style="font-size:11px;color:#94a3b8;margin-bottom:2px">
-        ${prop?.city ?? ''}${prop?.province ? ` (${prop.province})` : ''}
+        ${escapeHtml(cityLine)}
       </div>
       <div style="font-size:14px;font-weight:600;color:#e2e8f0;margin-bottom:8px;line-height:1.3">
-        ${prop?.address ?? prop?.city ?? '—'}
+        ${escapeHtml(title)}
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
         <div style="background:#0f172a;border-radius:6px;padding:6px 8px;text-align:center">
           <div style="font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.05em">ROI</div>
-          <div style="font-size:16px;font-weight:700;color:${roiColor(roi)}">${roi != null ? roi.toFixed(1) + '%' : '—'}</div>
+          <div style="font-size:16px;font-weight:700;color:${escapeHtml(roiColor(roi))}">${escapeHtml(roi != null ? roi.toFixed(1) + '%' : '—')}</div>
         </div>
         <div style="background:#0f172a;border-radius:6px;padding:6px 8px;text-align:center">
           <div style="font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.05em">Score</div>
-          <div style="font-size:16px;font-weight:700;color:#e2e8f0">${score}</div>
+          <div style="font-size:16px;font-weight:700;color:#e2e8f0">${escapeHtml(score)}</div>
         </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <span style="font-size:12px;color:#94a3b8">Base asta</span>
-        <span style="font-size:13px;font-weight:600;color:#f1f5f9">${formatCurrency(auction.base_price)}</span>
+        <span style="font-size:13px;font-weight:600;color:#f1f5f9">${escapeHtml(formatCurrency(auction.base_price))}</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <span style="font-size:12px;color:#94a3b8">Rischio</span>
-        <span style="font-size:11px;font-weight:600;color:#94a3b8">${riskLabel[riskGrade] ?? riskGrade}</span>
+        <span style="font-size:11px;font-weight:600;color:#94a3b8">${escapeHtml(riskLabel[riskGrade] ?? riskGrade)}</span>
       </div>
-      <a href="/auctions/${auction.id}" style="
+      <a href="${escapeHtml(detailHref)}" style="
         display:block;text-align:center;padding:6px;
         background:#065f46;color:#6ee7b7;border-radius:6px;
         font-size:12px;font-weight:600;text-decoration:none;
@@ -164,7 +170,7 @@ export function MapView({ auctions }: Props) {
                   font-size:${size < 36 ? 11 : 13}px;
                   font-weight:700;color:#6ee7b7;
                   backdrop-filter:blur(4px);
-                ">${count}</div>`,
+                ">${escapeHtml(count)}</div>`,
                 iconSize: [size, size],
                 iconAnchor: [size / 2, size / 2],
               })
@@ -184,9 +190,7 @@ export function MapView({ auctions }: Props) {
               marker.on('popupopen', () => {
                 // Wire the "Vedi dettaglio" link inside the popup to use React Router
                 setTimeout(() => {
-                  const link = document.querySelector<HTMLAnchorElement>(
-                    `.ka-popup a[href="/auctions/${auction.id}"]`
-                  )
+                  const link = document.querySelector<HTMLAnchorElement>('.ka-popup a')
                   if (link) {
                     link.addEventListener('click', (e) => {
                       e.preventDefault()

@@ -24,6 +24,16 @@ Return value: dict with keys
   expert_report_url   Optional[str]
   deposit_required    Optional[Decimal]
   auction_deadline    Optional[datetime]
+  base_price          Optional[Decimal]   (re-fetch: ribassi)
+  minimum_bid         Optional[Decimal]
+  auction_date        Optional[datetime]
+  status              Optional[str]       (mapped from esito, when present)
+  winning_bid         Optional[Decimal]
+  found               bool  a source page answered for this lot
+  gone                bool  the source explicitly says the lot is gone
+                           (JSON not-ok AND HTML 404/410).  Neither found
+                           nor gone = transient error: verify nothing,
+                           count no miss.
 """
 from __future__ import annotations
 
@@ -107,6 +117,15 @@ async def fetch_detail(
         "expert_report_url": None,
         "deposit_required": None,
         "auction_deadline": None,
+        "base_price": None,
+        "minimum_bid": None,
+        "auction_date": None,
+        "status": None,
+        "winning_bid": None,
+        "found": False,
+        "gone": False,
+        "_json_ok": False,
+        "_html_status": None,
     }
 
     # ── 1. Try JSON REST detail endpoint ──────────────────────────────────────
@@ -117,6 +136,7 @@ async def fetch_detail(
         if stats is not None:
             stats["requests_made"] += 1
         if resp.status_code == 200:
+            result["_json_ok"] = True
             _parse_json_detail(resp.json(), result)
             log.debug("pvp_detail.json_ok", external_id=external_id)
     except Exception as exc:
@@ -124,12 +144,13 @@ async def fetch_detail(
             stats["requests_made"] += 1
         log.debug("pvp_detail.json_failed", external_id=external_id, error=str(exc))
 
-    # ── 2. HTML fallback if appraisal still missing ───────────────────────────
-    if result["market_value"] is None:
+    # ── 2. HTML fallback if appraisal or price/status still missing ──────────
+    if result["market_value"] is None or result["base_price"] is None:
         try:
             resp = await client.get(source_url)
             if stats is not None:
                 stats["requests_made"] += 1
+            result["_html_status"] = resp.status_code
             if resp.status_code == 200:
                 _parse_html_detail(resp.text, result)
                 log.debug("pvp_detail.html_ok", external_id=external_id)
@@ -138,6 +159,10 @@ async def fetch_detail(
                 stats["requests_made"] += 1
             log.debug("pvp_detail.html_failed", external_id=external_id, error=str(exc))
 
+    json_ok = result.pop("_json_ok")
+    html_status = result.pop("_html_status")
+    result["found"] = bool(json_ok or html_status == 200)
+    result["gone"] = bool(not json_ok and html_status in (404, 410))
     if result["market_value"] is not None:
         log.info(
             "pvp_detail.appraisal_found",
@@ -194,6 +219,41 @@ def _parse_json_detail(data: dict, out: dict) -> None:
                 out["deposit_required"] = parsed
                 break
 
+    # ── Price / date / outcome (re-fetch: ribassi, sospensioni, esiti) ───────
+    for field in ("prezzoBaseAsta", "prezzoBase", "baseAsta"):
+        v = body.get(field)
+        if v is not None:
+            parsed = _parse_money(v)
+            if parsed and parsed > 0:
+                out["base_price"] = parsed
+                break
+    for field in ("offertaMinima", "prezzoMinimo", "offertaMinimaAsta"):
+        v = body.get(field)
+        if v is not None:
+            parsed = _parse_money(v)
+            if parsed and parsed > 0:
+                out["minimum_bid"] = parsed
+                break
+    for field in ("dataOraVendita", "dataVendita", "dataAsta"):
+        v = body.get(field)
+        if v:
+            parsed_dt = _parse_date(v)
+            if parsed_dt:
+                out["auction_date"] = parsed_dt
+                break
+    esito = body.get("esito") or body.get("statoVendita") or body.get("stato")
+    if esito:
+        from app.ingestion.parser import _ESITO_TO_STATUS
+
+        out["status"] = _ESITO_TO_STATUS.get(str(esito).upper())
+    for field in ("prezzoAggiudicazione", "importoAggiudicazione", "prezzoFinale"):
+        v = body.get(field)
+        if v is not None:
+            parsed = _parse_money(v)
+            if parsed and parsed > 0:
+                out["winning_bid"] = parsed
+                break
+
     # ── Bid deadline ──────────────────────────────────────────────────────────
     for field in ("dataScadenzaOfferta", "dataFineOfferta",
                   "dataScadenza", "dataScadenzaOrdine"):
@@ -219,6 +279,13 @@ _HTML_LABEL_MAP: dict[str, str] = {
     "scadenza offerte": "auction_deadline",
     "data scadenza": "auction_deadline",
     "scadenza": "auction_deadline",
+    "prezzo base": "base_price",
+    "prezzo base d'asta": "base_price",
+    "base d'asta": "base_price",
+    "offerta minima": "minimum_bid",
+    "data vendita": "auction_date",
+    "data e ora vendita": "auction_date",
+    "data asta": "auction_date",
 }
 
 # Text fragments that identify a link to the expert report PDF
@@ -295,11 +362,11 @@ def _extract_label_value_pairs(soup: BeautifulSoup, out: dict) -> None:
 
 
 def _set_parsed(key: str, raw_text: str, out: dict) -> None:
-    if key in ("market_value", "deposit_required"):
+    if key in ("market_value", "deposit_required", "base_price", "minimum_bid"):
         v = _parse_money(raw_text)
         if v and v > 0:
             out[key] = v
-    elif key == "auction_deadline":
+    elif key in ("auction_deadline", "auction_date"):
         v = _parse_date(raw_text)
         if v:
             out[key] = v

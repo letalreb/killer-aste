@@ -6,13 +6,14 @@ import {
   formatCurrency,
   formatDate,
   getROI,
-  getRiskGrade,
   getRiskScore,
+  resolveRiskGrade,
   getOverallScore,
   propertyTypeLabel,
 } from '../utils/formatters'
 import { RiskBadge } from './RiskBadge'
 import { FavoriteButton } from './FavoriteButton'
+import { LowConfidenceBadge, PriceDropBadge, ReverifyBadge, VerificationLine } from './DataTrust'
 
 interface Props {
   readonly auction: Auction
@@ -47,7 +48,7 @@ export function AuctionCard({ auction, rank }: Props) {
   const navigate = useNavigate()
   const roi = getROI(auction)
   const riskScore = getRiskScore(auction)
-  const riskGrade = getRiskGrade(riskScore)
+  const riskGrade = resolveRiskGrade(auction)
   const overallScore = getOverallScore(auction)
   const prop = auction.property
 
@@ -123,6 +124,13 @@ export function AuctionCard({ auction, rank }: Props) {
         </div>
       </div>
 
+      {/* Data-trust badges: price drop, stale verification, low ROI confidence */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3 empty:hidden">
+        <PriceDropBadge auction={auction} />
+        <ReverifyBadge auction={auction} />
+        <LowConfidenceBadge assumptions={auction.valuations?.[0]?.assumptions} />
+      </div>
+
       {/* Metrics row */}
       <div className="flex items-center justify-between">
         <div>
@@ -131,12 +139,17 @@ export function AuctionCard({ auction, rank }: Props) {
         </div>
         <div className="text-right">
           <div className="text-[10px] text-slate-600 uppercase tracking-wide mb-1">Rischio</div>
-          <RiskBadge grade={riskGrade} small />
+          <RiskBadge grade={riskGrade} score={riskScore} small />
         </div>
         <div className="text-right">
           <div className="text-[10px] text-slate-600 uppercase tracking-wide mb-0.5">Data</div>
           <div className="text-xs text-slate-400">{formatDate(auction.auction_date)}</div>
         </div>
+      </div>
+
+      {/* Verification freshness */}
+      <div className="mt-2.5">
+        <VerificationLine auction={auction} />
       </div>
 
       {/* Footer: court + partecipa */}

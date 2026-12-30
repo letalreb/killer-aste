@@ -1,20 +1,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { auctionsApi, type AuctionFilters } from '../api/auctions'
+import { isAbortError } from '../api/client'
+import { toApiFilters } from '../utils/filters'
 import type { Auction, FilterState } from '../types/api'
 
 const PAGE_SIZE = 200
 
-function toApiFilters(f: FilterState, page: number): AuctionFilters {
+function pageFilters(f: FilterState, page: number): AuctionFilters {
   return {
-    min_roi: f.minRoi > 0 ? f.minRoi : undefined,
-    max_risk_grade: f.riskLevel !== 'all' ? f.riskLevel : undefined,
-    city: f.city || undefined,
-    min_price: f.minPrice > 0 ? f.minPrice : undefined,
-    max_price: f.maxPrice > 0 ? f.maxPrice : undefined,
+    ...toApiFilters(f),
     sort_by: f.sortBy === 'score' ? 'roi' : f.sortBy,
-    show_past: f.showPast ? true : undefined,
-    days_ahead: f.showPast ? undefined : f.daysAhead,
-    origin: f.origin !== 'all' ? f.origin : undefined,
     page,
     page_size: PAGE_SIZE,
   }
@@ -30,59 +25,70 @@ export function useAuctions(filters: FilterState) {
   const pageRef = useRef(1)
   const filtersRef = useRef(filters)
   filtersRef.current = filters
+  // One controller for the "current" request: starting a new one (filter
+  // change, refresh, next page) aborts whatever is still in flight.
+  const abortRef = useRef<AbortController | null>(null)
 
   const filtersKey = JSON.stringify(filters)
 
-  useEffect(() => {
+  const fetchFirstPage = useCallback(async () => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     pageRef.current = 1
     setItems([])
     setHasMore(true)
     setError(null)
     setLoading(true)
+    setLoadingMore(false)
+    try {
+      const data = await auctionsApi.list(
+        pageFilters(filtersRef.current, 1),
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+      setItems(data)
+      setHasMore(data.length === PAGE_SIZE)
+    } catch (err) {
+      if (!isAbortError(err)) setError('Impossibile caricare le aste. Riprova.')
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
+    }
+  }, [])
 
-    auctionsApi
-      .list(toApiFilters(filtersRef.current, 1))
-      .then((data) => {
-        setItems(data)
-        setHasMore(data.length === PAGE_SIZE)
-      })
-      .catch(() => setError('Impossibile caricare le aste. Riprova.'))
-      .finally(() => setLoading(false))
+  useEffect(() => {
+    void fetchFirstPage()
+    return () => abortRef.current?.abort()
   // filtersKey is the stable serialized representation of filters
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtersKey])
+  }, [filtersKey, fetchFirstPage])
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore) return
+    if (loadingMore || loading || !hasMore) return
     const nextPage = pageRef.current + 1
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     setLoadingMore(true)
     try {
-      const data = await auctionsApi.list(toApiFilters(filtersRef.current, nextPage))
+      const data = await auctionsApi.list(
+        pageFilters(filtersRef.current, nextPage),
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
       setItems((prev) => [...prev, ...data])
       setHasMore(data.length === PAGE_SIZE)
       pageRef.current = nextPage
-    } catch {
-      setError('Errore nel caricamento di ulteriori aste.')
+    } catch (err) {
+      if (!isAbortError(err)) setError('Errore nel caricamento di ulteriori aste.')
     } finally {
-      setLoadingMore(false)
+      if (!controller.signal.aborted) setLoadingMore(false)
     }
-  }, [loadingMore, hasMore])
+  }, [loadingMore, loading, hasMore])
 
   const refresh = useCallback(() => {
-    pageRef.current = 1
-    setItems([])
-    setHasMore(true)
-    setError(null)
-    setLoading(true)
-    auctionsApi
-      .list(toApiFilters(filtersRef.current, 1))
-      .then((data) => {
-        setItems(data)
-        setHasMore(data.length === PAGE_SIZE)
-      })
-      .catch(() => setError('Impossibile caricare le aste. Riprova.'))
-      .finally(() => setLoading(false))
-  }, [])
+    void fetchFirstPage()
+  }, [fetchFirstPage])
 
   return { items, loading, loadingMore, hasMore, loadMore, error, refresh }
 }

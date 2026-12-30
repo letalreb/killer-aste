@@ -56,6 +56,8 @@ class AuctionStatus(str, PyEnum):
     SUSPENDED = "suspended"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    # Sale date passed, outcome never verified at the source (see freshness.py)
+    EXPIRED = "expired"
 
 
 class AuctionType(str, PyEnum):
@@ -208,6 +210,28 @@ class Auction(TimestampMixin, Base):
     auction_deadline: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     publication_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
+    # Persisted risk evaluation (single source of truth for filter/sort/UI).
+    # Written by ingestion on every evaluation, together with risk_flags.
+    risk_score: Mapped[Optional[Decimal]] = mapped_column(Numeric(5, 2))
+    risk_grade: Mapped[Optional[str]] = mapped_column(String(16))
+    risk_breakdown: Mapped[Optional[dict]] = mapped_column(JSONB)
+    risk_evaluated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+
+    # Data-trust / freshness (see app/ingestion/freshness.py). Written on
+    # every source observation; price summary mirrors auction_price_history.
+    first_base_price: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2))
+    price_drop_pct: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 2))
+    price_change_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_price_change_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    verification_state: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="unverified"
+    )
+    consecutive_misses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
     source_url: Mapped[Optional[str]] = mapped_column(Text)
     legal_notes: Mapped[Optional[str]] = mapped_column(Text)
     expert_report_url: Mapped[Optional[str]] = mapped_column(Text)
@@ -220,6 +244,10 @@ class Auction(TimestampMixin, Base):
     risk_flags: Mapped[list["RiskFlag"]] = relationship(
         "RiskFlag", back_populates="auction", cascade=_CASCADE
     )
+    price_history: Mapped[list["AuctionPriceHistory"]] = relationship(
+        "AuctionPriceHistory", back_populates="auction", cascade=_CASCADE,
+        order_by="AuctionPriceHistory.observed_at",
+    )
 
     __table_args__ = (
         UniqueConstraint("external_id", "source", name="uq_auction_external_source"),
@@ -228,6 +256,46 @@ class Auction(TimestampMixin, Base):
         Index("ix_auctions_auction_date", "auction_date"),
         Index("ix_auctions_court", "court"),
         Index("ix_auctions_updated_at", "updated_at"),
+        Index("ix_auctions_status_date", "status", "auction_date"),
+        Index("ix_auctions_last_verified", "last_verified_at"),
+    )
+
+
+class AuctionPriceHistory(Base):
+    """One row per observed change of price/status/date (ribassi included).
+
+    Written only when something actually changed (plus the initial
+    observation), so the table stays small; ``auctions.last_verified_at``
+    tracks every observation, changed or not.
+    """
+
+    __tablename__ = "auction_price_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    auction_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("auctions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    base_price: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2))
+    minimum_bid: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2))
+    status: Mapped[Optional[str]] = mapped_column(String(32))
+    auction_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # initial | price_drop | price_increase | price_set | status_change |
+    # date_change | missing | reconciled_expired (comma-joined if several)
+    change_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    extra: Mapped[Optional[dict]] = mapped_column(JSONB)
+
+    auction: Mapped["Auction"] = relationship("Auction", back_populates="price_history")
+
+    __table_args__ = (
+        Index("ix_price_history_auction_id", "auction_id"),
+        Index("ix_price_history_observed_at", "observed_at"),
     )
 
 
@@ -371,6 +439,71 @@ class UserFavorite(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "auction_id", name="uq_user_favorites_user_auction"),
         Index("ix_user_favorites_user_id", "user_id"),
+    )
+
+
+class Subscription(TimestampMixin, Base):
+    """A user's paid plan, mirrored from the billing provider via webhook.
+
+    One row per provider subscription; the *current* plan is resolved from
+    the latest active/trialing row (see app/billing/entitlements.py).
+    """
+
+    __tablename__ = "subscriptions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    plan_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
+    provider_customer_id: Mapped[Optional[str]] = mapped_column(String(128))
+    provider_subscription_id: Mapped[Optional[str]] = mapped_column(
+        String(128), unique=True
+    )
+    current_period_end: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    extra: Mapped[Optional[dict]] = mapped_column(JSONB)
+
+    __table_args__ = (
+        Index("ix_subscriptions_user_id", "user_id"),
+        Index("ix_subscriptions_status", "status"),
+    )
+
+
+class UsageRecord(Base):
+    """Monthly quota counters (e.g. nl_search, reports) per user/feature."""
+
+    __tablename__ = "usage_records"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    feature: Mapped[str] = mapped_column(String(64), nullable=False)
+    period: Mapped[str] = mapped_column(String(7), nullable=False)  # YYYY-MM
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "feature", "period", name="uq_usage_user_feature_period"
+        ),
+        Index("ix_usage_records_user_id", "user_id"),
     )
 
 
