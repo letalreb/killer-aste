@@ -641,6 +641,10 @@ class RiskFlagRepository:
         await self._session.execute(
             delete(RiskFlag).where(RiskFlag.auction_id == auction_id)
         )
+        # Flush so a following create_bulk in the same session cannot hit a
+        # unique (auction_id, flag_type) constraint on rows not yet deleted
+        # in the database: delete-then-reinsert must be idempotent.
+        await self._session.flush()
 
 
 class IngestionLogRepository:
