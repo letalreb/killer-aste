@@ -22,7 +22,7 @@ class SourceCompliance:
     name: str
     label: str
     scraping_allowed: bool
-    evidence: str          # what robots.txt / terms say (checked 2026-12-27)
+    evidence: str          # what robots.txt / terms say (checked 2026-12-27; foreign sources 2027-01-01)
     lawful_alternative: str
 
 
@@ -95,6 +95,47 @@ SOURCES: dict[str, SourceCompliance] = {
             "PoliteHTTPClient (identifiable UA, delays, daily cap, stop on "
             "403/429), disabled by default until list URLs and selectors are "
             "verified live."
+        ),
+    ),
+    "boe": SourceCompliance(
+        name="boe",
+        label="Portal de Subastas BOE (Spagna)",
+        scraping_allowed=True,
+        evidence=(
+            "Aviso legal BOE (boe.es/informacion/aviso_legal), reuse "
+            "conditions licence type 2024-06-27: reuse of documents on "
+            "the Agencia Estatal BOE electronic headquarters is allowed "
+            "for commercial and non-commercial purposes, including "
+            "extraction and derived value-added services, citing "
+            "'Basado en datos de la Agencia Estatal Boletín Oficial del "
+            "Estado' with link to boe.es (checked 2027-01-01). "
+            "robots.txt on subastas.boe.es is 'Disallow: /', so "
+            "ingestion stays small/polite under the reuse licence, "
+            "metadata only: Registro de la Propiedad documents are "
+            "never fetched (database incorporation forbidden) and no "
+            "personal data is stored."
+        ),
+        lawful_alternative=(
+            "Polite metadata ingestion via PoliteHTTPClient (few "
+            "provinces, low per-run cap, daily cap, stop on 403/429), "
+            "attribution on every record, link to official sheet."
+        ),
+    ),
+    "fina": SourceCompliance(
+        name="fina",
+        label="FINA e-Dražba (Croazia)",
+        scraping_allowed=False,
+        evidence=(
+            "FINA Terms of Use (fina.hr/eng/info/terms-of-use, "
+            "published 2023-10-09, checked 2027-01-01): content may "
+            "only be used for private and non-commercial purposes and "
+            "shall not be modified, copied, displayed, transmitted or "
+            "distributed without prior written approval of Fina. "
+            "Incompatible with a subscription product; no adapter."
+        ),
+        lawful_alternative=(
+            "Ask FINA for written approval / data feed for the public "
+            "register (ponip.fina.hr); until then manual link-out only."
         ),
     ),
 }

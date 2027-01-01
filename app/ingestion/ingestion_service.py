@@ -854,27 +854,40 @@ class IngestionService:
             except ScrapingNotAllowed as exc:  # defensive: registry changed
                 log.error("specialist.source_refused", source=name, error=str(exc))
                 continue
-            if name != "fallco":  # allowed in registry but no adapter yet
+            if name not in ("fallco", "boe"):
                 log.warning("specialist.no_adapter", source=name)
                 continue
 
-            progress = FallcoProgress()
+            if name == "boe":
+                from app.ingestion.specialist.boe import BoeProgress, BoeSource
+
+                progress = BoeProgress()
+                source_obj = BoeSource(src_cfg)
+            else:
+                progress = FallcoProgress()
+                source_obj = FallcoSource(src_cfg)
             if self._is_dry_run:
-                from app.ingestion.specialist.fixtures import (
-                    DETAIL_HTML,
-                    DETAIL_URL,
-                    LISTING_HTML,
-                    LISTING_URL,
-                )
-                from app.ingestion.specialist.fallco import parse_detail
+                from app.ingestion.specialist import fixtures as fx
 
-                async def _fixture_records():
-                    # Exercise listing + detail parsing on fixtures, no network.
-                    from app.ingestion.specialist.fallco import parse_listing_links
+                if name == "boe":
+                    from app.ingestion.specialist.boe import (
+                        parse_detail as _pd,
+                        parse_listing_links as _pl,
+                    )
+                    listing_html, listing_url = fx.BOE_LISTING_HTML, fx.BOE_LISTING_URL
+                    detail_html, detail_url = fx.BOE_DETAIL_HTML, fx.BOE_DETAIL_URL
+                else:
+                    from app.ingestion.specialist.fallco import (
+                        parse_detail as _pd,
+                        parse_listing_links as _pl,
+                    )
+                    listing_html, listing_url = fx.LISTING_HTML, fx.LISTING_URL
+                    detail_html, detail_url = fx.DETAIL_HTML, fx.DETAIL_URL
 
-                    links = parse_listing_links(LISTING_HTML, LISTING_URL)
+                async def _fixture_records(_pl=_pl, _pd=_pd):
+                    links = _pl(listing_html, listing_url)
                     progress.fetched = 1 if links else 0
-                    rec = parse_detail(DETAIL_HTML, DETAIL_URL)
+                    rec = _pd(detail_html, detail_url)
                     if rec:
                         yield rec
 
@@ -882,9 +895,9 @@ class IngestionService:
             else:
                 known_ids = {
                     row[0]
-                    for row in await self._auctions.external_ids("fallco")
+                    for row in await self._auctions.external_ids(name)
                 }
-                records = FallcoSource(src_cfg).fetch(client, known_ids, progress)
+                records = source_obj.fetch(client, known_ids, progress)
 
             pvp_keys = await self._auctions.pvp_dedup_keys()
             seen_keys: set[str] = set()
@@ -894,10 +907,15 @@ class IngestionService:
                 self._check_cancel(run_id, 0)
                 stats["records_found"] += 1
                 prop = rec["property_data"]
-                if provinces and (prop.get("province") or "") not in provinces:
+                # Italian province whitelist + PVP dedup apply to Fallco
+                # only; foreign lots (BOE) have no IT province and cannot
+                # duplicate PVP court sales.
+                if name == "fallco" and provinces and \
+                        (prop.get("province") or "") not in provinces:
                     continue
                 keys = record_keys(rec)
-                if is_duplicate(rec, pvp_keys) or (keys & seen_keys):
+                if (name == "fallco" and is_duplicate(rec, pvp_keys)) \
+                        or (keys & seen_keys):
                     duplicates += 1
                     log.info(
                         "specialist.duplicate_of_pvp",
@@ -972,8 +990,8 @@ class IngestionService:
             return
         sources = (
             ["pvp"] if source == "pvp"
-            else ["fallco"] if source == "specialist"
-            else ["pvp", "fallco"]
+            else ["fallco", "boe"] if source == "specialist"
+            else ["pvp", "fallco", "boe"]
         )
         candidates = await self._auctions.refresh_candidates(sources=sources, cfg=cfg)
         budget = int(cfg.get("max_items_per_run", 25))
@@ -1053,13 +1071,16 @@ class IngestionService:
             await self._compute_analytics(auction, prop)
             return "refreshed"
 
-        if auction.source == "fallco" and auction.source_url:
-            from app.ingestion.specialist.fallco import parse_detail
+        if auction.source in ("fallco", "boe") and auction.source_url:
+            if auction.source == "boe":
+                from app.ingestion.specialist.boe import parse_detail
+            else:
+                from app.ingestion.specialist.fallco import parse_detail
 
             resp = await client.get(auction.source_url)
             if resp.status_code in (404, 410):
                 suspended = await self._auctions.record_miss(
-                    auction, source="fallco",
+                    auction, source=auction.source,
                     suspend_after=int(cfg.get("missing_misses_to_suspend", 2)),
                 )
                 return "suspended" if suspended else "missing"
@@ -1115,7 +1136,9 @@ class IngestionService:
         try:
             market_value = float(prop.market_value_estimate or 0)
             mv_assumptions = None
-            if market_value <= 0:
+            if market_value <= 0 and auction.source != "boe":
+                # BOE lots use the official Tasación when present; Italian
+                # OMI quotations must never price a Spanish property.
                 # No appraisal in the source API: estimate from official
                 # Agenzia delle Entrate OMI €/m² (local cache, CC BY 4.0)
                 # when city+area are known; otherwise ROI keeps the
@@ -1138,7 +1161,7 @@ class IngestionService:
                 # discount. Court sales (PVP and specialist portals mirroring
                 # them) keep the PVP assumption when no appraisal is known.
                 default_market_factor=(
-                    1.3 if auction.source in ("pvp", "fallco")
+                    1.3 if auction.source in ("pvp", "fallco", "boe")
                     else float(self._yaml_cfg.get("public_sales", {}).get("market_value_factor", 1.0))
                 ),
             )

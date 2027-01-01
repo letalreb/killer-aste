@@ -45,17 +45,19 @@ class TestCompliance:
         with pytest.raises(ScrapingNotAllowed):
             assert_scraping_allowed(name)
 
-    def test_fallco_is_the_only_allowed_source(self):
+    def test_fallco_and_boe_are_the_allowed_sources(self):
         assert assert_scraping_allowed("fallco").scraping_allowed is True
+        assert assert_scraping_allowed("boe").scraping_allowed is True
         with pytest.raises(ScrapingNotAllowed):
             assert_scraping_allowed("unknown-portal")
 
     def test_config_ships_blocked_sources_disabled_fallco_enabled(self):
         cfg = load_yaml_config()["specialist_sources"]
         for name in SOURCES:
-            if name != "fallco":
+            if name not in ("fallco", "boe"):
                 assert cfg[name]["enabled"] is False, name
         assert cfg["fallco"]["enabled"] is True
+        assert cfg["boe"]["enabled"] is True
         assert cfg["fallco"]["list_urls"]
         assert all("ricerca.html?filter=macro|527" in u
                    for u in cfg["fallco"]["list_urls"])
@@ -239,7 +241,8 @@ class TestSpecialistStrategy:
         svc = self._service({"fallco": {"enabled": False, "list_urls": []}})
         stats = self._stats()
         await svc._run_specialist_strategy(None, stats, "run1", explicit=True)
-        assert [r["auction_data"]["external_id"] for r in svc.stored] == ["9990001"]
+        assert [r["auction_data"]["external_id"] for r in svc.stored] == [
+            "9990001", "SUB-JA-2027-999001"]
         assert svc._extra_meta["specialist_stats:fallco"]["duplicates_of_pvp"] == 0
 
     async def test_lot_already_on_pvp_is_not_stored_twice(self):
@@ -251,7 +254,8 @@ class TestSpecialistStrategy:
             {"fallco": {"enabled": False, "list_urls": []}}, pvp_keys=pvp_keys
         )
         await svc._run_specialist_strategy(None, self._stats(), "run1", explicit=True)
-        assert svc.stored == []
+        # Fallco duplicate is dropped; the foreign BOE lot cannot duplicate PVP.
+        assert [r["auction_data"]["source"] for r in svc.stored] == ["boe"]
         assert svc._extra_meta["specialist_stats:fallco"]["duplicates_of_pvp"] == 1
 
     async def test_enabling_a_blocked_source_is_refused(self):
