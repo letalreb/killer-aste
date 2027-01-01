@@ -36,3 +36,25 @@
 .ka-popup .leaflet-popup-close-button:hover { color: #0f172a; }
 .leaflet-cluster-anim .leaflet-marker-icon,
 .leaflet-cluster-anim .leaflet-marker-shadow { transition: transform .3s ease-out, opacity .3s ease-in; }
+
+/* Profile quiz gamification: step slide-in, badge reveal, sober confetti.
+   Pure CSS, respects prefers-reduced-motion. */
+@keyframes quiz-step-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes quiz-badge-in {
+  0% { opacity: 0; transform: scale(.85) translateY(10px); }
+  60% { opacity: 1; transform: scale(1.03) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes quiz-confetti {
+  0% { opacity: 1; transform: translateY(-6px) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(90px) rotate(300deg); }
+}
+.quiz-step { animation: quiz-step-in .28s ease-out; }
+.quiz-badge { animation: quiz-badge-in .45s ease-out; }
+.quiz-confetti-dot { animation: quiz-confetti 1.1s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .quiz-step, .quiz-badge, .quiz-confetti-dot { animation: none; }
+}

@@ -77,10 +77,18 @@ interface Props {
   onClose: () => void
 }
 
+const LEVEL_NAMES = ['Novizio', 'Esploratore', 'Cacciatore', 'Stratega', 'Radar umano']
+const XP_PER_QUESTION = 20
+const CONFETTI_COLORS = ['#059669', '#14b8a6', '#f59e0b', '#38bdf8', '#a3e635']
+
 export function ProfileQuiz({ onComplete, onClose }: Props) {
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<Partial<QuizAnswers>>({})
+  const [revealed, setRevealed] = useState<QuizProfile | null>(null)
   const question = QUESTIONS[step]
+  const answered = Object.keys(answers).length
+  const xp = (revealed ? QUESTIONS.length : answered) * XP_PER_QUESTION
+  const level = Math.min(LEVEL_NAMES.length, Math.floor(xp / XP_PER_QUESTION) + (revealed ? 0 : 1))
 
   function choose(value: string) {
     const next = { ...answers, [question.key]: value } as QuizAnswers
@@ -88,7 +96,7 @@ export function ProfileQuiz({ onComplete, onClose }: Props) {
     if (step + 1 < QUESTIONS.length) {
       setStep(step + 1)
     } else {
-      onComplete(buildProfile(next))
+      setRevealed(buildProfile(next))
     }
   }
 
@@ -108,8 +116,16 @@ export function ProfileQuiz({ onComplete, onClose }: Props) {
       >
         <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-700">
-            Il tuo profilo · {step + 1} di {QUESTIONS.length}
+            {revealed
+              ? 'Profilo sbloccato'
+              : `Livello ${level} · ${LEVEL_NAMES[level - 1]} — domanda ${step + 1} di ${QUESTIONS.length}`}
           </p>
+          <span
+            className="text-[11px] font-black text-emerald-800 bg-emerald-100 border border-emerald-200 rounded-full px-2.5 py-1"
+            aria-label={`${xp} punti esperienza su ${QUESTIONS.length * XP_PER_QUESTION}`}
+          >
+            {xp} XP
+          </span>
           <button
             onClick={onClose}
             aria-label="Chiudi"
@@ -119,45 +135,91 @@ export function ProfileQuiz({ onComplete, onClose }: Props) {
           </button>
         </div>
 
-        <div className="flex gap-1.5 mt-3" aria-hidden>
-          {QUESTIONS.map((q, i) => (
-            <span
-              key={q.key}
-              className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-emerald-600' : 'bg-slate-200'}`}
-            />
-          ))}
+        <div
+          className="h-2.5 mt-3 rounded-full bg-slate-200 overflow-hidden"
+          role="progressbar"
+          aria-valuenow={xp}
+          aria-valuemin={0}
+          aria-valuemax={QUESTIONS.length * XP_PER_QUESTION}
+          aria-label="Progresso questionario"
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 transition-all duration-500"
+            style={{ width: `${(xp / (QUESTIONS.length * XP_PER_QUESTION)) * 100}%` }}
+          />
         </div>
 
-        <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-5">
-          {question.title}
-        </h2>
-
-        <div className="grid gap-2.5 mt-5">
-          {question.options.map((o) => (
+        {revealed ? (
+          <div className="relative mt-6 text-center">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex justify-center gap-3">
+              {CONFETTI_COLORS.concat(CONFETTI_COLORS).map((c, i) => (
+                <span
+                  key={i}
+                  className="quiz-confetti-dot inline-block w-2 h-2 rounded-[2px]"
+                  style={{ background: c, animationDelay: `${i * 70}ms` }}
+                />
+              ))}
+            </div>
+            <div className="quiz-badge rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 px-5 py-7 shadow-card">
+              <div aria-hidden className="mx-auto w-16 h-16 rounded-full bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center text-2xl font-black shadow-lg">
+                {revealed.name.charAt(0)}
+              </div>
+              <p className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-700 mt-4">
+                Badge sbloccato · {xp} XP
+              </p>
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
+                {revealed.name}
+              </h2>
+              <p className="text-sm text-slate-600 mt-2">{revealed.tagline}</p>
+            </div>
             <button
-              key={o.value}
-              onClick={() => choose(o.value)}
-              className="text-left rounded-2xl border border-slate-200 bg-slate-50 hover:border-emerald-400 hover:bg-emerald-50 active:scale-[0.99] transition-all px-4 py-3.5"
+              onClick={() => onComplete(revealed)}
+              className="mt-5 w-full rounded-full bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] transition-all text-white text-sm font-black px-4 py-3 shadow"
             >
-              <span className="block text-sm sm:text-base font-bold text-slate-900">{o.label}</span>
-              <span className="block text-xs text-slate-500 mt-0.5">{o.hint}</span>
+              Vedi la mia shortlist
             </button>
-          ))}
-        </div>
-
-        <div className="flex items-center justify-between mt-5">
-          {step > 0 ? (
             <button
-              onClick={() => setStep(step - 1)}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
+              onClick={() => { setRevealed(null); setStep(0); setAnswers({}) }}
+              className="mt-3 text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
             >
-              ← Indietro
+              Rifai le domande
             </button>
-          ) : (
-            <span />
-          )}
-          <p className="text-[11px] text-slate-400">5 domande, shortlist su misura.</p>
-        </div>
+          </div>
+        ) : (
+          <div key={question.key} className="quiz-step">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-5">
+              {question.title}
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">+{XP_PER_QUESTION} XP per risposta. Nessuna risposta sbagliata.</p>
+
+            <div className="grid gap-2.5 mt-5">
+              {question.options.map((o) => (
+                <button
+                  key={o.value}
+                  onClick={() => choose(o.value)}
+                  className="text-left rounded-2xl border border-slate-200 bg-slate-50 hover:border-emerald-400 hover:bg-emerald-50 hover:-translate-y-px active:scale-[0.99] transition-all px-4 py-3.5"
+                >
+                  <span className="block text-sm sm:text-base font-bold text-slate-900">{o.label}</span>
+                  <span className="block text-xs text-slate-500 mt-0.5">{o.hint}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between mt-5">
+              {step > 0 ? (
+                <button
+                  onClick={() => setStep(step - 1)}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
+                >
+                  ← Indietro
+                </button>
+              ) : (
+                <span />
+              )}
+              <p className="text-[11px] text-slate-400">5 domande, shortlist su misura.</p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

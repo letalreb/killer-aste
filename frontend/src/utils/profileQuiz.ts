@@ -90,17 +90,26 @@ const BUDGET_MAX: Record<QuizBudget, number> = {
   yield: 0,
 }
 
-/** Answers → existing dashboard filters (shareable via URL as usual). */
+/**
+ * Answers → existing dashboard filters (shareable via URL as usual).
+ *
+ * Deliberately loose hard filters: the first version intersected budget +
+ * min ROI 10-30 (which also requires a valuation row) + low/medium risk +
+ * a 30-90 day window (+ 80 m² for big_suburb) and returned empty
+ * shortlists on real data. Preferences now live mostly in the weighted
+ * ranking; hard filters only keep the obvious bounds, and the dashboard
+ * progressively relaxes them if the result is still empty.
+ */
 export function filtersFromAnswers(a: QuizAnswers): FilterState {
   const profile = deriveProfileId(a)
   const minRoiByDiscount: Record<QuizDiscount, number> = {
-    clean20: 10,
-    hassle35: 20,
-    deep50: 30,
-    monthly_yield: 15,
+    clean20: 0,
+    hassle35: 5,
+    deep50: 10,
+    monthly_yield: 0,
   }
   const riskByProfile: Record<ProfileId, FilterState['riskLevel']> = {
-    abitante: 'low',
+    abitante: 'medium',
     seconda_casa: 'medium',
     affitto: 'medium',
     flipper: 'high',
@@ -110,16 +119,51 @@ export function filtersFromAnswers(a: QuizAnswers): FilterState {
     ...DEFAULT_FILTERS,
     maxPrice: BUDGET_MAX[a.budget],
     minRoi: minRoiByDiscount[a.discount],
-    riskLevel:
-      a.dealbreaker === 'occupied' || a.discount === 'clean20'
-        ? 'low'
-        : riskByProfile[profile],
-    daysAhead: a.dealbreaker === 'long_times' ? 30 : a.goal === 'flip' ? 60 : 90,
-    minAreaSqm: a.tradeoff === 'big_suburb' ? 80 : 0,
-    // lifestyle geography is not classified: no hard garden filter (data is
-    // sparse and would empty the shortlist), ranking boost only.
+    riskLevel: riskByProfile[profile],
+    daysAhead: a.dealbreaker === 'long_times' ? 90 : a.goal === 'flip' ? 120 : 180,
+    // Surface/lifestyle are ranking boosts only: area data is sparse and a
+    // hard min-area filter empties the shortlist.
+    minAreaSqm: 0,
     sortBy: profile === 'abitante' || profile === 'seconda_casa' ? 'score' : 'roi',
   }
+}
+
+export interface RelaxStep {
+  filters: FilterState
+  label: string
+}
+
+/**
+ * Progressive fallback when a profile shortlist is empty: relax the least
+ * important constraint first, one step at a time, each with a label the UI
+ * shows so the user knows what changed. Returns null when nothing is left
+ * to relax (filters already at their loosest).
+ */
+export function nextRelaxStep(f: FilterState): RelaxStep | null {
+  if (f.minRoi > 0) {
+    return { filters: { ...f, minRoi: 0 }, label: 'rimosso il ROI minimo' }
+  }
+  if (f.minAreaSqm > 0) {
+    return { filters: { ...f, minAreaSqm: 0 }, label: 'rimossa la superficie minima' }
+  }
+  if (f.riskLevel !== 'all') {
+    return { filters: { ...f, riskLevel: 'all' }, label: 'aperto a tutti i livelli di rischio' }
+  }
+  if (!f.showPast && f.daysAhead < 365) {
+    return { filters: { ...f, daysAhead: 365 }, label: 'finestra allargata a 12 mesi' }
+  }
+  if (f.maxPrice > 0 && f.maxPrice < 500_000) {
+    // Jump to the next budget tier (bounded steps, no slow drip of fetches).
+    const next = f.maxPrice <= 60_000 ? 120_000 : f.maxPrice <= 150_000 ? 250_000 : 500_000
+    return {
+      filters: { ...f, maxPrice: next },
+      label: `budget allargato a ${next.toLocaleString('it-IT')} €`,
+    }
+  }
+  if (f.maxPrice > 0) {
+    return { filters: { ...f, maxPrice: 0 }, label: 'rimosso il tetto di budget' }
+  }
+  return null
 }
 
 function hasFlag(auction: Auction, types: string[]): boolean {
