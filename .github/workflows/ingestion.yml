@@ -59,7 +59,7 @@ jobs:
           if [ "${{ inputs.dry_run }}" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
           if [ "${{ inputs.force }}" = "true" ]; then FLAGS="$FLAGS --force"; fi
           SOURCES="${{ inputs.source }}"
-          [ -z "$SOURCES" ] && SOURCES="pvp public"
+          [ -z "$SOURCES" ] && SOURCES="all"
           STATUS=0
           for SRC in $SOURCES; do
             python -m scripts.run_ingestion --source "$SRC" $FLAGS || STATUS=1

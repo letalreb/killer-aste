@@ -28,16 +28,16 @@ export function Header() {
   const { user, logout } = useAuthStore()
 
   return (
-    <header className="bg-surface-card border-b border-surface-border px-6 py-3 flex items-center justify-between sticky top-0 z-40">
+    <header className="bg-surface/85 backdrop-blur-xl border-b border-surface-border px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-40">
       <div className="flex items-center gap-3">
-        <div className="w-7 h-7 rounded bg-emerald-500 flex items-center justify-center">
-          <span className="text-white text-xs font-bold">KA</span>
+        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-300 to-emerald-600 flex items-center justify-center shadow-glow">
+          <span className="text-emerald-950 text-xs font-black">KA</span>
         </div>
         <span className="font-semibold text-white text-sm tracking-tight">
           Killer Aste
         </span>
         <span className="hidden sm:inline text-slate-500 text-xs ml-1">
-          Real Estate Intelligence
+          Radar ROI / rischio
         </span>
       </div>
 
@@ -45,7 +45,7 @@ export function Header() {
         {user?.role && <TierBadge role={user.role} />}
         <button
           onClick={() => useUpgradeStore.getState().openUpgrade()}
-          className="text-xs px-2.5 py-1 rounded border border-emerald-600/50 text-emerald-300 hover:bg-emerald-700/20 transition-colors font-medium"
+          className="text-xs px-3 py-1.5 rounded-full bg-emerald-400 text-emerald-950 hover:bg-emerald-300 transition-colors font-bold"
         >
           Piani
         </button>

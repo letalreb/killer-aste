@@ -129,6 +129,19 @@ export function DashboardPage() {
       <Header />
 
       <main className="flex-1 max-w-[1400px] mx-auto w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
+        {/* Radar hero: positioning + freshness, numbers stay in the KPI row */}
+        <section className="relative overflow-hidden radar-panel px-5 py-5 sm:px-7 sm:py-6">
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 w-56 h-56 rounded-full border border-emerald-400/20" />
+          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 w-32 h-32 rounded-full border border-emerald-400/30" />
+          <p className="radar-eyebrow">Radar ROI / rischio</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 max-w-2xl">
+            Le aste che meritano una due diligence, <span className="text-emerald-300">e perché</span>.
+          </h1>
+          <p className="text-sm text-slate-400 mt-2 max-w-2xl leading-relaxed">
+            Ranking per ROI stimato e rischio, con ribassi, confidenza e data di
+            verifica su ogni scheda. Descrivi cosa cerchi o usa i filtri.
+          </p>
+        </section>
 
         {/* KPI row — server aggregates over ALL matching auctions.
             Fallback (summary endpoint down) is labelled as partial. */}
@@ -219,7 +232,7 @@ export function DashboardPage() {
 
           {/* Desktop filter sidebar */}
           {viewMode === 'cards' && (
-            <div className="hidden lg:block sticky top-16 flex-shrink-0">
+            <div className="hidden lg:block sticky top-20 flex-shrink-0 radar-panel p-5 w-[17rem]">
               <FilterPanel filters={filters} onChange={setFiltersAndReset} />
             </div>
           )}

@@ -6,7 +6,13 @@
   body {
     @apply bg-surface text-slate-200 antialiased;
     font-family: 'Inter', system-ui, sans-serif;
+    background-image:
+      radial-gradient(900px 480px at 85% -10%, rgba(16,185,129,.14), transparent 60%),
+      radial-gradient(700px 420px at -10% 0%, rgba(56,189,248,.10), transparent 55%);
+    background-attachment: fixed;
   }
+  ::selection { background: rgba(52,211,153,.35); }
+  :focus-visible { outline: 2px solid rgba(52,211,153,.8); outline-offset: 2px; }
 
   * {
     @apply box-border;
@@ -30,6 +36,12 @@
 
   .section-title {
     @apply text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2;
+  }
+  .radar-panel {
+    @apply bg-surface-card/90 border border-surface-border rounded-2xl shadow-card backdrop-blur;
+  }
+  .radar-eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-400;
   }
 }
 

@@ -32,10 +32,8 @@ function Row({ label, value }: { label: string; value?: string | number | null }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section>
-      <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
-        {title}
-      </h2>
+    <section className="radar-panel p-5 sm:p-6">
+      <h2 className="radar-eyebrow mb-4">{title}</h2>
       {children}
     </section>
   )
