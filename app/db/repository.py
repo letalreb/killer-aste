@@ -577,8 +577,15 @@ class AuctionRepository:
                 .where(Auction.id.in_(select(base.c.id)))
             )
         ).one()
+        source_rows = await self._session.execute(
+            select(Auction.source, func.count().label("n"))
+            .where(Auction.id.in_(select(base.c.id)))
+            .group_by(Auction.source)
+        )
+        by_source = {r.source: int(r.n) for r in source_rows}
         return {
             "total": int(row.total or 0),
+            "by_source": by_source,
             "median_roi": float(row.median_roi) if row.median_roi is not None else None,
             "best_roi": float(row.best_roi) if row.best_roi is not None else None,
             "median_base_price": (
