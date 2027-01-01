@@ -319,3 +319,29 @@ specialist_sources:
     # Detail pages per run. Worst case 23 list + 50 detail = 73 requests,
     # inside the shared safe-mode daily cap (200) alongside PVP/public.
     max_items_per_run: 50
+  # Foreign sources (checked 2027-01-01, compliance.py): BOE reuse
+  # licence allows commercial extraction with attribution (robots
+  # Disallow: / -> keep volume tiny/polite, metadata only, no Registro
+  # documents, no personal data). FINA terms forbid commercial copying
+  # without written approval -> blocked, no adapter.
+  boe:
+    enabled: true
+    # Province search pages (inmuebles en ejecución), interest for
+    # Italian buyers: Madrid, Barcelona, Valencia, Alicante, Málaga,
+    # Illes Balears, Girona, Tarragona, Murcia, Sevilla. Province codes
+    # are the official INE codes. Worst case 10 list + 20 detail = 30
+    # requests/run inside the shared safe daily cap (200).
+    list_urls:
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=28"  # Madrid
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=08"  # Barcelona
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=46"  # Valencia
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=03"  # Alicante
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=29"  # Málaga
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=07"  # Illes Balears
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=17"  # Girona
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=43"  # Tarragona
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=30"  # Murcia
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=41"  # Sevilla
+    max_items_per_run: 20
+  fina:
+    enabled: false             # BLOCKED: terms private/non-commercial only

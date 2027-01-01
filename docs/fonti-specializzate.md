@@ -96,3 +96,24 @@ fonte. Se una fonte bloccata viene abilitata in config, la run la rifiuta e
 logga l'evidenza (`specialist.source_refused`): non esiste un percorso di
 codice che la scarichi. Per sbloccare una fonte serve un permesso scritto del
 portale o un cambio dei termini/robots, da registrare qui con data.
+
+## Fonti estere (verifica 2027-01-01)
+
+- **Spagna — Portal de Subastas BOE** (subastas.boe.es): condizioni di
+  riuso dell'Agencia Estatal BOE (aviso legal, licenza tipo 27/06/2024)
+  consentono riuso anche commerciale con estrazione e servizi a valore
+  aggiunto, citando «Basado en datos de la Agencia Estatal Boletín
+  Oficial del Estado» con link a boe.es. robots.txt del portale è
+  `Disallow: /`: ingestione quindi piccola e cortese (10 province,
+  max 20 schede/run, cap giornaliero condiviso, stop 403/429), solo
+  metadati scheda + link ufficiale. Mai documenti del Registro de la
+  Propiedad (incorporazione in database vietata), mai dati personali.
+  Adapter `app/ingestion/specialist/boe.py`, attivo in config, rientra
+  in `--source specialist`/`all` e nel refresh. URL di ricerca provincia
+  da verificare alla prima run live: se i parametri cambiano, la run
+  logga errori per lista senza bloccare le altre fonti.
+- **Croazia — FINA e-Dražba**: termini d'uso FINA (fina.hr/eng/info/
+  terms-of-use) limitano i contenuti a uso privato/non commerciale e
+  vietano copia/distribuzione senza approvazione scritta. **Bloccata**:
+  nessun adapter, gate di compliance la rifiuta se abilitata. Serve
+  approvazione scritta/feed FINA per il registro pubblico ponip.fina.hr.

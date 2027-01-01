@@ -42,3 +42,40 @@ DETAIL_HTML = """<html><body>
 
 DETAIL_URL = "https://www.fallcoaste.it/vendita/appartamento-via-esempio-10-modena-9990001.html"
 LISTING_URL = "https://www.fallcoaste.it/ricerca-immobili-esempio.html"
+
+# ── BOE (Spain) synthetic fixtures, modelled on the public detail sheet
+# labels verified from indexed pages 2027-01-01. Lot invented.
+BOE_LISTING_HTML = """<html><body>
+<a href="/detalleSubasta.php?idSub=SUB-JA-2027-999001&idBus=xyz">Vivienda Alicante</a>
+<a href="/detalleSubasta.php?idSub=SUB-JA-2027-999001&ver=1">duplicato</a>
+<a href="/detalleSubasta.php?idSub=SUB-JA-2027-999002&idLote=2">Lote 2</a>
+<a href="/ayuda.php">Ayuda</a>
+</body></html>"""
+BOE_LISTING_URL = "https://subastas.boe.es/subastas_busqueda.php?accion=buscar"
+BOE_DETAIL_URL = "https://subastas.boe.es/detalleSubasta.php?idSub=SUB-JA-2027-999001"
+BOE_DETAIL_HTML = """<html><body>
+<h2>Subasta SUB-JA-2027-999001</h2>
+<table>
+<tr><td>Identificador</td><td>SUB-JA-2027-999001</td></tr>
+<tr><td>Tipo de subasta</td><td>JUDICIAL EN VÍA DE APREMIO</td></tr>
+<tr><td>Fecha de inicio</td><td>10-02-2027 18:00:00 CET</td></tr>
+<tr><td>Fecha de conclusión</td><td>02-03-2027 18:00:00 CET</td></tr>
+<tr><td>Cantidad reclamada</td><td>80.000,00 €</td></tr>
+<tr><td>Anuncio BOE</td><td>BOE-B-2027-9999</td></tr>
+<tr><td>Valor subasta</td><td>120.000,00 €</td></tr>
+<tr><td>Tasación</td><td>150.000,00 €</td></tr>
+<tr><td>Puja mínima</td><td>Sin puja mínima</td></tr>
+<tr><td>Tramos entre pujas</td><td>1.000,00 €</td></tr>
+<tr><td>Importe del depósito</td><td>6.000,00 €</td></tr>
+</table>
+<h4>Bien 1 - Inmueble (Vivienda)</h4>
+<table>
+<tr><td>Descripción</td><td>Vivienda con superficie construida de 85,50 m2</td></tr>
+<tr><td>Dirección</td><td>Calle Ejemplo 10</td></tr>
+<tr><td>Código Postal</td><td>03001</td></tr>
+<tr><td>Localidad</td><td>ALICANTE</td></tr>
+<tr><td>Provincia</td><td>Alicante/Alacant</td></tr>
+<tr><td>Situación posesoria</td><td>No consta</td></tr>
+<tr><td>Cargas</td><td>Se cancelan las posteriores</td></tr>
+</table>
+</body></html>"""
