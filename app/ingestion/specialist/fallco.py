@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import AsyncIterator, Optional
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -282,6 +282,24 @@ def parse_detail(html: str, url: str) -> Optional[dict]:
     return {"property_data": property_data, "auction_data": auction_data}
 
 
+def _page_url(list_url: str, page: int) -> str:
+    if page <= 1:
+        return list_url
+    parts = urlparse(list_url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["page"] = str(page)
+    return urlunparse(parts._replace(query=urlencode(query)))
+
+
+def _interleave(groups: list[list[tuple[str, str]]]) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for i in range(max((len(g) for g in groups), default=0)):
+        for group in groups:
+            if i < len(group):
+                out.append(group[i])
+    return out
+
+
 class FallcoSource:
     """
     Reads configured listing pages, then each unknown lot's detail page.
@@ -297,6 +315,7 @@ class FallcoSource:
     def __init__(self, cfg: dict) -> None:
         self._list_urls: list[str] = list(cfg.get("list_urls") or [])
         self._max_items = int(cfg.get("max_items_per_run", 20))
+        self._pages_per_list = max(1, int(cfg.get("pages_per_list", 1)))
 
     async def fetch(
         self,
@@ -317,18 +336,29 @@ class FallcoSource:
             log.warning("specialist.fallco_no_list_urls")
             return
 
-        detail_links: list[tuple[str, str]] = []
+        # One group per court, pages_per_list deep. Detail budget is then
+        # spent round-robin across courts: sequential order starved the
+        # last courts (Roma/Torino) whenever max_items bound first.
+        groups: list[list[tuple[str, str]]] = []
         for list_url in self._list_urls:
-            try:
-                resp = await client.get(list_url)
-                resp.raise_for_status()
-            except (AccessDenied, RateLimited, DailyCap):
-                raise
-            except Exception as exc:
-                log.warning("specialist.fallco_list_error", url=list_url, error=str(exc))
-                progress.errors += 1
-                continue
-            detail_links.extend(parse_listing_links(resp.text, list_url))
+            group: list[tuple[str, str]] = []
+            for page in range(1, self._pages_per_list + 1):
+                url = _page_url(list_url, page)
+                try:
+                    resp = await client.get(url)
+                    resp.raise_for_status()
+                except (AccessDenied, RateLimited, DailyCap):
+                    raise
+                except Exception as exc:
+                    log.warning("specialist.fallco_list_error", url=url, error=str(exc))
+                    progress.errors += 1
+                    continue
+                links = parse_listing_links(resp.text, url)
+                group.extend(links)
+                if not links:
+                    break
+            groups.append(group)
+        detail_links = _interleave(groups)
 
         seen: set[str] = set()
         for url, code in detail_links:

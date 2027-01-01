@@ -69,13 +69,13 @@ ingestion:
       detail_api_path: "/ric-496b258c-986a1b71/ric-ms/offerta/{id}"
       detail_html_path: "/pvp/it/detail_offerta.page"
       enabled: true
-      # Coverage: 40 pages x 50 = up to 2,000 records/run for the same 40
-      # list requests (was 40x20=800). Detail fetches for new lots are
+      # Coverage: 60 pages x 50 = up to 3,000 records/run for 60 list
+      # requests. Detail fetches (<=20) for new lots are
       # budgeted separately so discovery cannot starve refresh/public
       # within the shared daily cap (safe mode: 200 requests/day).
-      max_pages_per_run: 40
+      max_pages_per_run: 60
       api_page_size: 50
-      max_detail_fetches_per_run: 40
+      max_detail_fetches_per_run: 14
       api_body:
         tipoLotto: "IMMOBILI"
         categoriaBene: []
@@ -87,14 +87,13 @@ ingestion:
   # Rides along with --source pvp/specialist/all, or standalone:
   #   python -m scripts.run_ingestion --source refresh
   # Cadence by time left to the sale; favorites/nearest deadlines first.
-  # Budget math (safe mode, cap 200/day): refresh 25 lots (~25-50 req) +
-  # PVP list 40 + PVP detail <=40 + public ~10 leaves headroom; Fallco
-  # specialist (23 list + <=50 detail) fits on its own run. Including
-  # specialist+refresh in the scheduled GitHub workflow still requires a
-  # workflow edit via PR (see piano §9) — code is ready, schedule is not.
+  # Budget math (safe mode, cap 200/day, worst case): refresh 15 +
+  # PVP list 60 + PVP detail <=14 + public ~15 + Fallco list 46
+  # (23 courts x 2 pages) + Fallco detail <=20 + BOE list 10 +
+  # BOE detail <=20 = 200 requests.
   refresh:
     enabled: true
-    max_items_per_run: 25
+    max_items_per_run: 15
     urgent_within_days: 7
     urgent_interval_hours: 12
     near_within_days: 30
@@ -151,13 +150,15 @@ roi:
 #  official OMI €/m² quotations (CC BY 4.0, cite «Agenzia delle Entrate –
 #  OMI») imported once into a local cache:
 #    python -m scripts.import_omi <QI_....zip> --period 2026/1
+#  Compact cache app/data/omi_valori.csv is committed (CC BY 4.0,
+#  cite Agenzia delle Entrate – OMI) so Render carries it in the image.
 #  Ingestion reads only the cache (no per-auction requests).  Without
 #  cache/city/area the ROI engine keeps the declared ×factor fallback.
 # ─────────────────────────────────────────────
 market_value:
   omi:
     cache_path: "app/data/omi_valori.csv"
-    period: null            # e.g. "2026/1"; sidecar .period wins if set
+    period: "2026/1"        # committed cache semester; sidecar .period wins if set
 
 # ─────────────────────────────────────────────
 #  RISK ENGINE WEIGHTS (must sum to 1.0)
@@ -316,9 +317,11 @@ specialist_sources:
       - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|165"  # Lecco (LC)
       - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|87"  # Roma (RM)
       - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|3"  # Torino (TO)
-    # Detail pages per run. Worst case 23 list + 50 detail = 73 requests,
-    # inside the shared safe-mode daily cap (200) alongside PVP/public.
-    max_items_per_run: 50
+    # Detail pages per run, spent round-robin across courts; 2 listing
+    # pages per court doubles the discovery pool (15 -> 30 lots/court).
+    # Worst case 46 list + 20 detail = 66 requests (see budget math above).
+    max_items_per_run: 20
+    pages_per_list: 2
   # Foreign sources (checked 2027-01-01, compliance.py): BOE reuse
   # licence allows commercial extraction with attribution (robots
   # Disallow: / -> keep volume tiny/polite, metadata only, no Registro

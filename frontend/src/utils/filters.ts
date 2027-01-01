@@ -10,7 +10,7 @@ export const DEFAULT_FILTERS: FilterState = {
   maxPrice: 0,
   sortBy: 'date',
   showPast: false,
-  daysAhead: 30,
+  daysAhead: 180,
   origin: 'all',
   propertyType: '',
   minRooms: 0,

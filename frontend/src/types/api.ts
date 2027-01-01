@@ -113,6 +113,7 @@ export interface Auction {
 /** GET /api/v1/auctions/stats/summary — aggregates over ALL matching auctions. */
 export interface AuctionSummary {
   total: number
+  by_source?: Record<string, number>
   median_roi: number | null
   best_roi: number | null
   median_base_price: number | null

@@ -287,6 +287,16 @@ class IngestionService:
                         ),
                     )
 
+                # ── OMI revalue (DB-only): existing lots without appraisal ──
+                # get a market-value estimate from the committed OMI cache
+                # on this run, without waiting for a detail re-fetch and
+                # with zero requests to Agenzia delle Entrate.
+                if not self._is_dry_run:
+                    await within_deadline(
+                        "omi_revalue",
+                        lambda: self._run_omi_revalue(),
+                    )
+
         except asyncio.TimeoutError:
             # Partial completion, not a failure: work done so far is
             # committed page by page, the PVP cursor points at the next
@@ -1085,6 +1095,41 @@ class IngestionService:
         return "skipped"
 
     # ── Analytics ─────────────────────────────────────────────────────────────
+
+    async def _run_omi_revalue(self, limit: int = 1000) -> None:
+        """Recompute analytics for open lots lacking an OMI valuation."""
+        estimator = OmiEstimator.from_config(self._yaml_cfg)
+        if not estimator.available:
+            log.warning("omi_revalue.cache_missing")
+            self._extra_meta["omi_revalue_stats"] = {"available": False}
+            return
+        try:
+            candidates = await self._auctions.omi_revalue_candidates(limit=limit)
+        except Exception as exc:  # never fail ingestion for a revalue pass
+            rollback = getattr(self._session, "rollback", None)
+            if rollback is not None:
+                await rollback()
+            log.warning("omi_revalue.failed", error=str(exc))
+            self._extra_meta["omi_revalue_stats"] = {"available": True, "error": str(exc)}
+            return
+        revalued = 0
+        for auction in candidates:
+            prop = auction.property
+            estimate = estimator.estimate(
+                city=prop.city, province=prop.province,
+                area_sqm=float(prop.area_sqm or 0),
+                property_type=prop.property_type.value if prop.property_type else "other",
+            )
+            if estimate is None:
+                continue
+            await self._compute_analytics(auction, prop)
+            revalued += 1
+        await self._session.commit()
+        self._extra_meta["omi_revalue_stats"] = {
+            "available": True, "candidates": len(candidates),
+            "revalued": revalued,
+        }
+        log.info("omi_revalue.done", candidates=len(candidates), revalued=revalued)
 
     async def _compute_analytics(self, auction, prop) -> None:
         """Run ROI + risk engines and persist, replacing any stale valuation."""
