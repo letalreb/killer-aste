@@ -13,6 +13,8 @@ export interface Property {
   market_value_estimate?: number
   latitude?: number
   longitude?: number
+  /** exact = from source; municipality/province = declared centroid fallback */
+  coordinate_precision?: 'exact' | 'municipality' | 'province' | null
   encumbrances?: string
   condition_notes?: string
   created_at: string

@@ -40,17 +40,25 @@ function roiColor(roi: number | null): string {
   return '#64748b'
 }
 
+export function isApproximate(auction: Auction): boolean {
+  const precision = auction.property?.coordinate_precision
+  return precision === 'municipality' || precision === 'province'
+}
+
 function makeIcon(auction: Auction): L.DivIcon {
   const color = deadlineColor(auction)
   const iso = auction.auction_deadline ?? auction.auction_date
   const days = iso ? (new Date(iso).getTime() - Date.now()) / 86_400_000 : null
   const size = days != null && days >= 0 && days <= 5 ? 15 : 11
+  // Approximate (centroid) pins: dashed ring + translucent fill, so they
+  // never look like an exact address position.
+  const approximate = isApproximate(auction)
   return L.divIcon({
     className: '',
     html: `<div style="
       width:${size}px;height:${size}px;
-      background:${escapeHtml(color)};
-      border:2px solid rgba(255,255,255,0.5);
+      background:${escapeHtml(color)}${approximate ? '59' : ''};
+      border:2px ${approximate ? 'dashed' : 'solid'} ${approximate ? escapeHtml(color) : 'rgba(255,255,255,0.5)'};
       border-radius:50%;
       box-shadow:0 0 6px ${escapeHtml(color)}88;
     "></div>`,
@@ -86,6 +94,12 @@ function popupHtml(auction: Auction, roi: number | null): string {
     low: 'Basso', medium: 'Medio', high: 'Alto', critical: 'Critico',
   }
   const cityLine = `${prop?.city ?? ''}${prop?.province ? ` (${prop.province})` : ''}`
+  const precisionNote =
+    prop?.coordinate_precision === 'municipality'
+      ? 'Posizione approssimativa (centro comune)'
+      : prop?.coordinate_precision === 'province'
+        ? 'Posizione approssimativa (centro provincia)'
+        : null
   const title = prop?.address ?? prop?.city ?? '—'
   const detailHref = `/auctions/${encodeURIComponent(auction.id)}`
   return `
@@ -96,6 +110,7 @@ function popupHtml(auction: Auction, roi: number | null): string {
       <div style="font-size:14px;font-weight:600;color:#0f172a;margin-bottom:8px;line-height:1.3">
         ${escapeHtml(title)}
       </div>
+      ${precisionNote ? `<div style="font-size:11px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;margin-bottom:8px">◎ ${escapeHtml(precisionNote)}</div>` : ''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
         <div style="background:#f1f5f9;border-radius:6px;padding:6px 8px;text-align:center">
           <div style="font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.05em">ROI</div>
@@ -127,7 +142,9 @@ function popupHtml(auction: Auction, roi: number | null): string {
 export function MapView({ auctions }: Props) {
   const navigate = useNavigate()
 
-  // Only auctions that have coordinates
+  // Auctions with a position: exact source coordinates or the declared
+  // comune/provincia centroid fallback from the API.  Overlapping
+  // centroid pins are grouped by the marker cluster, no fake jitter.
   const mapped = auctions.filter(
     (a) => a.property?.latitude != null && a.property?.longitude != null
   )
@@ -137,19 +154,22 @@ export function MapView({ auctions }: Props) {
     Number(a.property!.longitude),
   ])
 
+  const approximateCount = mapped.filter(isApproximate).length
   const unmappedCount = auctions.length - mapped.length
 
   return (
     <div className="relative flex-1 min-h-0 rounded-xl overflow-hidden border border-surface-border">
-      {unmappedCount > 0 && (
+      {(approximateCount > 0 || unmappedCount > 0) && (
         <div className="absolute top-3 right-3 z-[1000] bg-white backdrop-blur text-xs text-slate-600 px-3 py-1.5 rounded-lg border border-surface-border pointer-events-none">
-          {mapped.length} su mappa · {unmappedCount} senza coordinate
+          {mapped.length} su mappa
+          {approximateCount > 0 && ` · ${approximateCount} approssimative`}
+          {unmappedCount > 0 && ` · ${unmappedCount} senza posizione`}
         </div>
       )}
 
       {mapped.length === 0 ? (
         <div className="flex items-center justify-center h-full text-slate-500 text-sm">
-          Nessuna asta con coordinate disponibili
+          Nessuna asta con posizione disponibile
         </div>
       ) : (
         <MapContainer
@@ -243,6 +263,13 @@ export function MapView({ auctions }: Props) {
             <span className="text-[10px] text-slate-600">{label}</span>
           </div>
         ))}
+        <div className="flex items-center gap-2">
+          <div
+            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+            style={{ background: 'rgba(16,185,129,0.35)', border: '2px dashed #10b981' }}
+          />
+          <span className="text-[10px] text-slate-600">Posizione approssimativa (centro comune/provincia)</span>
+        </div>
       </div>
     </div>
   )
