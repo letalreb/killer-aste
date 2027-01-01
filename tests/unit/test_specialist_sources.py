@@ -260,3 +260,16 @@ class TestSpecialistStrategy:
         await svc._run_specialist_strategy(None, self._stats(), "run1", explicit=False)
         assert svc.stored == []
         assert "Disallow" in svc._extra_meta["specialist_refused:astalegale"]
+
+
+class TestFallcoCoverage:
+    def test_page_url_adds_page_param(self):
+        from app.ingestion.specialist.fallco import _page_url
+        url = "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|26"
+        assert _page_url(url, 1) == url
+        assert _page_url(url, 2).endswith("&page=2")
+
+    def test_interleave_round_robin_across_courts(self):
+        from app.ingestion.specialist.fallco import _interleave
+        groups = [[("a1", "1"), ("a2", "2")], [("b1", "3")], [("c1", "4"), ("c2", "5")]]
+        assert [c for _, c in _interleave(groups)] == ["1", "3", "4", "2", "5"]

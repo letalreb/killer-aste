@@ -258,9 +258,13 @@ export function DashboardPage() {
               label="Aste totali"
               value={summary.total}
               sub={
-                summary.latest_update
-                  ? `Aggiornato ${formatRelative(summary.latest_update)}`
-                  : 'Con i filtri attuali'
+                summary.by_source
+                  ? Object.entries(summary.by_source)
+                      .map(([src, n]) => `${src} ${n}`)
+                      .join(' · ')
+                  : summary.latest_update
+                    ? `Aggiornato ${formatRelative(summary.latest_update)}`
+                    : 'Con i filtri attuali'
               }
               accent="blue"
             />
