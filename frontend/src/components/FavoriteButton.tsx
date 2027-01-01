@@ -32,10 +32,10 @@ export function FavoriteButton({ item, size = 'md' }: Props) {
       className={`
         ${dim} rounded-full flex items-center justify-center transition-all
         ${isFav
-          ? 'bg-rose-500/20 border border-rose-500/50 text-rose-400 hover:bg-rose-500/30'
+          ? 'bg-rose-500/20 border border-rose-500/50 text-rose-600 hover:bg-rose-500/30'
           : atLimit
-          ? 'bg-amber-900/30 border border-amber-700/50 text-amber-400 hover:bg-amber-900/50'
-          : 'bg-slate-800/60 border border-surface-border text-slate-500 hover:text-rose-400 hover:border-rose-500/50 hover:bg-rose-500/10'
+          ? 'bg-amber-50 border border-amber-300 text-amber-700 hover:bg-amber-50'
+          : 'bg-slate-100 border border-surface-border text-slate-500 hover:text-rose-600 hover:border-rose-500/50 hover:bg-rose-500/10'
         }
       `}
       aria-pressed={isFav}

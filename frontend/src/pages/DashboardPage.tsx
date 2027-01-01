@@ -130,14 +130,14 @@ export function DashboardPage() {
 
       <main className="flex-1 max-w-[1400px] mx-auto w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
         {/* Radar hero: positioning + freshness, numbers stay in the KPI row */}
-        <section className="relative overflow-hidden radar-panel px-5 py-5 sm:px-7 sm:py-6">
-          <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 w-56 h-56 rounded-full border border-emerald-400/20" />
-          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 w-32 h-32 rounded-full border border-emerald-400/30" />
-          <p className="radar-eyebrow">Radar ROI / rischio</p>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2 max-w-2xl">
-            Le aste che meritano una due diligence, <span className="text-emerald-300">e perché</span>.
+        <section className="relative overflow-hidden rounded-[2rem] border border-emerald-100 bg-gradient-to-br from-emerald-600 via-teal-600 to-emerald-700 px-5 py-6 sm:px-8 sm:py-8 shadow-[0_24px_50px_-24px_rgba(6,95,70,.55)]">
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 w-56 h-56 rounded-full border border-white/20" />
+          <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 w-32 h-32 rounded-full border border-white/30" />
+          <p className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-100">Radar ROI / rischio</p>
+          <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight mt-2 max-w-2xl">
+            Le aste che meritano una due diligence, <span className="text-emerald-200">e perché</span>.
           </h1>
-          <p className="text-sm text-slate-400 mt-2 max-w-2xl leading-relaxed">
+          <p className="text-sm text-emerald-50 mt-2 max-w-2xl leading-relaxed">
             Ranking per ROI stimato e rischio, con ribassi, confidenza e data di
             verifica su ogni scheda. Descrivi cosa cerchi o usa i filtri.
           </p>
@@ -242,19 +242,19 @@ export function DashboardPage() {
 
             {/* Toolbar */}
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="text-sm text-slate-400">
+              <div className="text-sm text-slate-600">
                 {loading ? (
                   <span className="animate-pulse">Caricamento…</span>
                 ) : (
                   <>
-                    <span className="font-medium text-slate-300">{auctions.length}</span>
+                    <span className="font-medium text-slate-800">{auctions.length}</span>
                     <span className="text-slate-500">
                       {summary && !showOnlyFavorites
                         ? ` di ${summary.total} aste`
                         : ' aste'}
                     </span>
                     {hasMore && !showOnlyFavorites && (
-                      <span className="text-slate-600 ml-1">— scorri per caricarne altre</span>
+                      <span className="text-slate-400 ml-1">— scorri per caricarne altre</span>
                     )}
                   </>
                 )}
@@ -267,8 +267,8 @@ export function DashboardPage() {
                     aria-pressed={showOnlyFavorites}
                     className={`px-2.5 py-1.5 text-xs flex items-center gap-1.5 border rounded-lg transition-colors ${
                       showOnlyFavorites
-                        ? 'bg-rose-500/20 border-rose-500/50 text-rose-400'
-                        : 'border-surface-border text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                        ? 'bg-rose-500/20 border-rose-500/50 text-rose-600'
+                        : 'border-surface-border text-slate-600 hover:text-slate-900 hover:border-slate-400'
                     }`}
                   >
                     <svg className="w-3.5 h-3.5" fill={showOnlyFavorites ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -285,7 +285,7 @@ export function DashboardPage() {
                     onClick={() => setViewMode('cards')}
                     aria-pressed={viewMode === 'cards'}
                     className={`px-2.5 py-1.5 text-xs flex items-center gap-1.5 transition-colors ${
-                      viewMode === 'cards' ? 'bg-emerald-700/30 text-emerald-300' : 'text-slate-400 hover:text-slate-200'
+                      viewMode === 'cards' ? 'bg-emerald-100 text-emerald-700' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -297,7 +297,7 @@ export function DashboardPage() {
                     onClick={() => setViewMode('map')}
                     aria-pressed={viewMode === 'map'}
                     className={`px-2.5 py-1.5 text-xs flex items-center gap-1.5 transition-colors border-l border-surface-border ${
-                      viewMode === 'map' ? 'bg-emerald-700/30 text-emerald-300' : 'text-slate-400 hover:text-slate-200'
+                      viewMode === 'map' ? 'bg-emerald-100 text-emerald-700' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -310,14 +310,14 @@ export function DashboardPage() {
                 <button
                   onClick={handleRefresh}
                   disabled={loading}
-                  className="text-xs text-slate-500 hover:text-slate-300 px-2.5 py-1.5 border border-surface-border rounded-lg hover:border-slate-600 transition-colors disabled:opacity-40"
+                  className="text-xs text-slate-500 hover:text-slate-900 px-2.5 py-1.5 border border-surface-border rounded-lg hover:border-slate-400 transition-colors disabled:opacity-40"
                 >
                   ↻ Aggiorna
                 </button>
 
                 <button
                   onClick={() => setShowFilters(true)}
-                  className="lg:hidden relative text-xs text-slate-300 px-2.5 py-1.5 border border-surface-border rounded-lg hover:border-slate-500 transition-colors flex items-center gap-1.5"
+                  className="lg:hidden relative text-xs text-slate-800 px-2.5 py-1.5 border border-surface-border rounded-lg hover:border-slate-500 transition-colors flex items-center gap-1.5"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h18M7 12h10M10 20h4" />
@@ -336,7 +336,7 @@ export function DashboardPage() {
 
             {/* Error */}
             {error && (
-              <div className="rounded-xl border border-red-800/50 bg-red-900/20 px-4 py-3 text-red-400 text-sm flex items-center gap-2">
+              <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-red-600 text-sm flex items-center gap-2">
                 <span>⚠</span>
                 <span>{error}</span>
                 <button onClick={handleRefresh} className="ml-auto text-xs underline opacity-70 hover:opacity-100">
@@ -364,13 +364,13 @@ export function DashboardPage() {
 
             {/* Empty state */}
             {!loading && !error && auctions.length === 0 && (
-              <div className="text-center py-20 text-slate-600">
+              <div className="text-center py-20 text-slate-400">
                 <div className="text-5xl mb-4">🔍</div>
                 <div className="text-sm text-slate-500 mb-3">Nessuna asta trovata.</div>
                 {activeFilterCount > 0 && (
                   <button
                     onClick={() => setFiltersAndReset(DEFAULT_FILTERS)}
-                    className="text-xs text-emerald-500 hover:text-emerald-400 underline"
+                    className="text-xs text-emerald-500 hover:text-emerald-700 underline"
                   >
                     Azzera i filtri
                   </button>
@@ -414,7 +414,7 @@ export function DashboardPage() {
 
                 {/* End-of-list message */}
                 {!hasMore && !loadingMore && items.length > 0 && !showOnlyFavorites && (
-                  <p className="text-center text-xs text-slate-600 py-4">
+                  <p className="text-center text-xs text-slate-400 py-4">
                     Tutte le {items.length} aste caricate
                   </p>
                 )}
@@ -435,16 +435,16 @@ export function DashboardPage() {
           />
           <div className="fixed bottom-0 left-0 right-0 z-50 bg-surface-card border-t border-surface-border rounded-t-2xl lg:hidden flex flex-col max-h-[85vh]">
             <div className="flex justify-center pt-2 pb-1 flex-shrink-0">
-              <div className="w-10 h-1 rounded-full bg-slate-700" />
+              <div className="w-10 h-1 rounded-full bg-slate-200" />
             </div>
             <div className="flex items-center justify-between px-5 py-3 border-b border-surface-border flex-shrink-0">
-              <span className="text-sm font-semibold text-slate-200">
+              <span className="text-sm font-semibold text-slate-900">
                 Filtri
                 {activeFilterCount > 0 && (
-                  <span className="ml-2 text-xs text-emerald-400">({activeFilterCount} attivi)</span>
+                  <span className="ml-2 text-xs text-emerald-600">({activeFilterCount} attivi)</span>
                 )}
               </span>
-              <button onClick={() => setShowFilters(false)} className="text-slate-500 hover:text-slate-200 transition-colors p-1">
+              <button onClick={() => setShowFilters(false)} className="text-slate-500 hover:text-slate-900 transition-colors p-1">
                 ✕
               </button>
             </div>

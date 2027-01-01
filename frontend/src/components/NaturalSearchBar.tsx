@@ -124,7 +124,7 @@ export function NaturalSearchBar({ filters, onChange }: Props) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Descrivi cosa cerchi: es. trilocali a Milano sotto 200.000 €, ROI almeno 15%, con ascensore"
-          className="flex-1 min-w-0 bg-slate-900 border border-surface-border rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-700"
+          className="flex-1 min-w-0 bg-white border border-surface-border rounded-lg px-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-300"
         />
         <button
           type="submit"
@@ -136,16 +136,16 @@ export function NaturalSearchBar({ filters, onChange }: Props) {
       </form>
 
       {error && (
-        <p className="text-sm text-red-400" role="alert">
+        <p className="text-sm text-red-600" role="alert">
           ⚠ {error}
         </p>
       )}
 
       {result && (
         <div className="space-y-2">
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-800">
             {result.interpretation}
-            <span className="ml-2 text-[10px] uppercase tracking-wider text-slate-600">
+            <span className="ml-2 text-[10px] uppercase tracking-wider text-slate-400">
               {result.source === 'llm' ? 'Interpretata con AI' : 'Interpretazione automatica'}
             </span>
           </p>
@@ -155,27 +155,27 @@ export function NaturalSearchBar({ filters, onChange }: Props) {
               {result.chips.map((chip) => (
                 <span
                   key={chip.key}
-                  className="inline-flex items-center gap-1.5 bg-emerald-900/30 border border-emerald-700/50 rounded-full pl-3 pr-2 py-1 text-xs text-emerald-200"
+                  className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-300 rounded-full pl-3 pr-2 py-1 text-xs text-emerald-200"
                 >
                   {chip.label}
                   <button
                     type="button"
                     onClick={() => removeChip(chip.key)}
-                    className="text-emerald-400/70 hover:text-emerald-100 transition-colors leading-none"
+                    className="text-emerald-400/70 hover:text-emerald-800 transition-colors leading-none"
                     aria-label={`Rimuovi filtro ${chip.label}`}
                   >
                     ×
                   </button>
                 </span>
               ))}
-              <span className="text-[11px] text-slate-600">
+              <span className="text-[11px] text-slate-400">
                 Puoi modificare i valori nei filtri qui sotto.
               </span>
             </div>
           )}
 
           {result.ambiguities.length > 0 && (
-            <div className="rounded-lg border border-amber-800/50 bg-amber-900/20 px-3 py-2 text-xs text-amber-300 space-y-1">
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-700 space-y-1">
               {result.ambiguities.map((a) => (
                 <p key={a}>⚠ {a}</p>
               ))}
@@ -183,8 +183,8 @@ export function NaturalSearchBar({ filters, onChange }: Props) {
           )}
 
           {result.unsupported.length > 0 && (
-            <div className="rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-xs text-slate-400">
-              <span className="font-semibold text-slate-300">Non supportato (ignorato): </span>
+            <div className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Non supportato (ignorato): </span>
               {result.unsupported.join('; ')}
             </div>
           )}

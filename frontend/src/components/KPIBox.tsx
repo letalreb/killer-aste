@@ -6,10 +6,10 @@ interface Props {
 }
 
 const accentMap = {
-  green: 'text-emerald-300',
-  amber: 'text-amber-300',
-  red: 'text-red-300',
-  blue: 'text-sky-300',
+  green: 'text-emerald-700',
+  amber: 'text-amber-700',
+  red: 'text-red-600',
+  blue: 'text-sky-700',
 }
 const barMap = {
   green: 'from-emerald-400 to-teal-500',

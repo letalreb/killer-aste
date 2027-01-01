@@ -112,20 +112,20 @@ export function UpgradeModal() {
       />
       <div className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-surface-card border border-surface-border rounded-t-2xl sm:rounded-2xl p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4 mb-1">
-          <h2 className="text-lg font-bold text-white">Piani Killer Aste</h2>
+          <h2 className="text-lg font-bold text-slate-900">Piani Killer Aste</h2>
           <button
             onClick={closeUpgrade}
             aria-label="Chiudi"
-            className="text-slate-500 hover:text-slate-200 transition-colors p-1 leading-none"
+            className="text-slate-500 hover:text-slate-900 transition-colors p-1 leading-none"
           >
             ✕
           </button>
         </div>
 
         {context?.message ? (
-          <p className="text-sm text-amber-300 mb-3">{context.message}</p>
+          <p className="text-sm text-amber-700 mb-3">{context.message}</p>
         ) : (
-          <p className="text-sm text-slate-400 mb-3">
+          <p className="text-sm text-slate-600 mb-3">
             Sblocca più preferiti, province, report e ricerche in linguaggio naturale.
           </p>
         )}
@@ -138,8 +138,8 @@ export function UpgradeModal() {
               aria-pressed={annual === isAnnual}
               className={`px-3 py-1.5 text-xs rounded-lg border transition-colors ${
                 annual === isAnnual
-                  ? 'bg-emerald-700/30 border-emerald-600 text-emerald-300'
-                  : 'border-surface-border text-slate-400 hover:text-slate-200'
+                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
+                  : 'border-surface-border text-slate-600 hover:text-slate-900'
               }`}
             >
               {isAnnual ? 'Annuale' : 'Mensile'}
@@ -156,7 +156,7 @@ export function UpgradeModal() {
         {plans === null ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-64 rounded-xl bg-slate-900 border border-surface-border animate-pulse" />
+              <div key={i} className="h-64 rounded-xl bg-white border border-surface-border animate-pulse" />
             ))}
           </div>
         ) : (
@@ -171,8 +171,8 @@ export function UpgradeModal() {
                   key={plan.code}
                   className={`relative flex flex-col rounded-xl border p-4 ${
                     isHero
-                      ? 'border-emerald-500/70 bg-emerald-900/10 shadow-lg shadow-emerald-900/20'
-                      : 'border-surface-border bg-slate-900/60'
+                      ? 'border-emerald-500/70 bg-emerald-50 shadow-lg shadow-emerald-900/20'
+                      : 'border-surface-border bg-white'
                   } ${isCurrent ? 'ring-1 ring-sky-500/60' : ''}`}
                 >
                   {isHero && (
@@ -185,12 +185,12 @@ export function UpgradeModal() {
                       Serve questo
                     </span>
                   )}
-                  <div className="text-sm font-semibold text-slate-100">{plan.name}</div>
+                  <div className="text-sm font-semibold text-slate-900">{plan.name}</div>
                   {plan.tagline && (
                     <div className="text-xs text-slate-500 mt-0.5 min-h-[2rem]">{plan.tagline}</div>
                   )}
                   <div className="mt-2 mb-3">
-                    <span className="text-2xl font-bold text-white tabular-nums">
+                    <span className="text-2xl font-bold text-slate-900 tabular-nums">
                       €{price}
                     </span>
                     <span className="text-xs text-slate-500">
@@ -210,11 +210,11 @@ export function UpgradeModal() {
                         <li
                           key={key}
                           className={`flex justify-between gap-2 ${
-                            highlighted ? 'text-amber-300 font-semibold' : 'text-slate-400'
+                            highlighted ? 'text-amber-700 font-semibold' : 'text-slate-600'
                           }`}
                         >
                           <span>{FEATURE_LABELS[key]}</span>
-                          <span className="tabular-nums text-slate-200">{value}</span>
+                          <span className="tabular-nums text-slate-900">{value}</span>
                         </li>
                       )
                     })}
@@ -225,10 +225,10 @@ export function UpgradeModal() {
                     title="Pagamenti in arrivo"
                     className={`mt-4 w-full py-2.5 rounded-xl text-sm font-semibold cursor-not-allowed ${
                       isCurrent
-                        ? 'bg-sky-900/40 text-sky-300 border border-sky-700/50'
+                        ? 'bg-sky-50 text-sky-700 border border-sky-300'
                         : isHero
-                          ? 'bg-emerald-700/60 text-emerald-100'
-                          : 'bg-slate-800 text-slate-300 border border-surface-border'
+                          ? 'bg-emerald-700/60 text-emerald-800'
+                          : 'bg-slate-100 text-slate-800 border border-surface-border'
                     }`}
                   >
                     {isCurrent ? 'Piano attuale' : `Passa a ${plan.name}`}

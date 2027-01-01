@@ -23,7 +23,7 @@ function Row({ label, value }: { label: string; value?: string | number | null }
   return (
     <div className="flex justify-between py-2.5 border-b border-surface-border last:border-0">
       <span className="text-sm text-slate-500">{label}</span>
-      <span className="text-sm text-slate-200 font-medium text-right max-w-[60%]">
+      <span className="text-sm text-slate-900 font-medium text-right max-w-[60%]">
         {value ?? '—'}
       </span>
     </div>
@@ -63,7 +63,7 @@ export function AuctionDetailPage() {
         <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="text-slate-400 hover:text-slate-200 transition-colors p-1.5 -ml-1.5 rounded-lg hover:bg-slate-800 flex items-center gap-1.5"
+            className="text-slate-600 hover:text-slate-900 transition-colors p-1.5 -ml-1.5 rounded-lg hover:bg-slate-100 flex items-center gap-1.5"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -91,7 +91,7 @@ export function AuctionDetailPage() {
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-800/50 bg-red-900/20 px-5 py-4 text-red-400 text-sm">
+          <div className="rounded-xl border border-red-300 bg-red-50 px-5 py-4 text-red-600 text-sm">
             {error}
           </div>
         )}
@@ -117,55 +117,55 @@ function AuctionDetail({ auction }: { auction: Auction }) {
   return (
     <div className="space-y-6">
       {/* Hero */}
-      <div className="rounded-2xl bg-slate-900 border border-surface-border p-5 sm:p-6 flex items-start justify-between gap-4">
+      <div className="rounded-2xl bg-white border border-surface-border p-5 sm:p-6 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="text-xs text-slate-500 mb-1.5">
             {propertyTypeLabel(prop?.property_type)} · {auctionTypeLabel(auction.auction_type)}
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
             {prop?.city ?? '—'}
             {prop?.province ? (
-              <span className="text-slate-400 font-normal ml-1.5 text-base">({prop.province})</span>
+              <span className="text-slate-600 font-normal ml-1.5 text-base">({prop.province})</span>
             ) : null}
           </h1>
           {prop?.address && (
-            <div className="text-sm text-slate-400 mt-1">{prop.address}</div>
+            <div className="text-sm text-slate-600 mt-1">{prop.address}</div>
           )}
           {prop?.area_sqm && (
             <div className="text-xs text-slate-500 mt-1">{prop.area_sqm} m²</div>
           )}
         </div>
-        <div className="text-center flex-shrink-0 bg-slate-800 rounded-xl p-3 sm:p-4 min-w-[64px]">
+        <div className="text-center flex-shrink-0 bg-slate-100 rounded-xl p-3 sm:p-4 min-w-[64px]">
           <div
             className={`text-3xl font-bold tabular-nums ${
               overallScore >= 70
-                ? 'text-emerald-400'
+                ? 'text-emerald-600'
                 : overallScore >= 50
-                ? 'text-amber-400'
-                : 'text-slate-400'
+                ? 'text-amber-700'
+                : 'text-slate-600'
             }`}
           >
             {overallScore}
           </div>
-          <div className="text-[10px] text-slate-600 uppercase tracking-wide mt-0.5">score</div>
+          <div className="text-[10px] text-slate-400 uppercase tracking-wide mt-0.5">score</div>
         </div>
       </div>
 
       {/* Metrics summary */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl bg-emerald-900/20 border border-emerald-800/30 p-4 text-center">
+        <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-4 text-center">
           <div className="text-[10px] text-emerald-600 uppercase tracking-wider mb-1.5">ROI stimato</div>
-          <div className="text-2xl font-bold text-emerald-400 tabular-nums">
+          <div className="text-2xl font-bold text-emerald-600 tabular-nums">
             {roi != null ? `${roi.toFixed(1)}%` : '—'}
           </div>
         </div>
-        <div className="rounded-xl bg-slate-900 border border-surface-border p-4 text-center">
-          <div className="text-[10px] text-slate-600 uppercase tracking-wider mb-1.5">Rischio</div>
+        <div className="rounded-xl bg-white border border-surface-border p-4 text-center">
+          <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1.5">Rischio</div>
           <RiskBadge grade={riskGrade} score={riskScore} />
         </div>
-        <div className="rounded-xl bg-slate-900 border border-surface-border p-4 text-center">
-          <div className="text-[10px] text-slate-600 uppercase tracking-wider mb-1.5">Payback</div>
-          <div className="text-base font-semibold text-slate-300">
+        <div className="rounded-xl bg-white border border-surface-border p-4 text-center">
+          <div className="text-[10px] text-slate-400 uppercase tracking-wider mb-1.5">Payback</div>
+          <div className="text-base font-semibold text-slate-800">
             {val?.payback_years != null ? `${Number(val.payback_years).toFixed(1)} y` : '—'}
           </div>
         </div>
@@ -266,9 +266,9 @@ function AuctionDetail({ auction }: { auction: Auction }) {
               >
                 <RiskBadge grade={f.severity as 'low' | 'medium' | 'high' | 'critical'} small />
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-slate-300">{f.description}</div>
+                  <div className="text-sm font-medium text-slate-800">{f.description}</div>
                   {f.score_contribution != null && (
-                    <div className="text-xs text-slate-600 mt-0.5">
+                    <div className="text-xs text-slate-400 mt-0.5">
                       Contributo: +{Number(f.score_contribution).toFixed(0)} pt
                     </div>
                   )}
@@ -286,7 +286,7 @@ function AuctionDetail({ auction }: { auction: Auction }) {
             href={auction.source_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 block text-center py-3 rounded-xl border border-emerald-700/50 text-emerald-400 hover:bg-emerald-900/20 transition-colors text-sm font-medium"
+            className="flex-1 block text-center py-3 rounded-xl border border-emerald-300 text-emerald-600 hover:bg-emerald-50 transition-colors text-sm font-medium"
           >
             Apri su PVP →
           </a>
@@ -297,7 +297,7 @@ function AuctionDetail({ auction }: { auction: Auction }) {
           )}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 hover:border-slate-600 transition-colors text-sm font-medium"
+          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border border-slate-300 text-slate-800 hover:bg-slate-100 hover:border-slate-400 transition-colors text-sm font-medium"
         >
           <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
             <path d="M21.35 11.1H12.18V13.83H18.69C18.36 17.64 15.19 19.27 12.19 19.27C8.36 19.27 5 16.25 5 12C5 7.9 8.2 4.73 12.2 4.73C15.29 4.73 17.1 6.7 17.1 6.7L19 4.72C19 4.72 16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12C2.03 17.05 6.16 22 12.25 22C17.6 22 21.5 18.33 21.5 12.91C21.5 11.76 21.35 11.1 21.35 11.1Z"/>
