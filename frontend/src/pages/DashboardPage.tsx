@@ -10,6 +10,7 @@ import { ProfileQuiz } from '../components/ProfileQuiz'
 import {
   filtersFromAnswers,
   isExcludedByProfile,
+  nextRelaxStep,
   loadStoredProfile,
   scoreForProfile,
   storeProfile,
@@ -54,6 +55,7 @@ export function DashboardPage() {
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false)
   const [profile, setProfile] = useState<QuizProfile | null>(() => loadStoredProfile())
   const [showQuiz, setShowQuiz] = useState(false)
+  const [relaxedLabels, setRelaxedLabels] = useState<string[]>([])
 
   // Debounce filter changes (city/text typing, sliders) before hitting the API.
   const debouncedFilters = useDebouncedValue(filters, 400)
@@ -117,14 +119,29 @@ export function DashboardPage() {
     storeProfile(p)
     setShowQuiz(false)
     setShowOnlyFavorites(false)
+    setRelaxedLabels([])
     setFilters(filtersFromAnswers(p.answers))
   }, [])
 
   const handleClearProfile = useCallback(() => {
     setProfile(null)
     storeProfile(null)
+    setRelaxedLabels([])
     setFilters(DEFAULT_FILTERS)
   }, [])
+
+  // Progressive fallback: a profile shortlist must never be a dead end.
+  // If the profile filters return nothing, relax one constraint at a time
+  // (least important first) and tell the user what changed.
+  useEffect(() => {
+    if (!profile || loading || error || showOnlyFavorites) return
+    if (items.length > 0) return
+    if (JSON.stringify(debouncedFilters) !== JSON.stringify(filters)) return
+    const step = nextRelaxStep(filters)
+    if (!step) return
+    setRelaxedLabels((prev) => [...prev, step.label])
+    setFilters(step.filters)
+  }, [profile, loading, error, showOnlyFavorites, items.length, filters, debouncedFilters])
 
   // Fallback KPIs computed on the loaded page only. Used exclusively when
   // the summary endpoint fails, and always labelled "sui N caricati".
@@ -198,6 +215,11 @@ export function DashboardPage() {
             <span className="text-[11px] text-emerald-700">
               Shortlist filtrata e ordinata per il tuo profilo.
             </span>
+            {relaxedLabels.length > 0 && (
+              <span className="text-[11px] font-semibold text-amber-800 bg-amber-100 border border-amber-200 rounded-full px-2 py-0.5">
+                Nessun match esatto: {relaxedLabels.join(' · ')}
+              </span>
+            )}
             <span className="ml-auto flex gap-2">
               <button
                 onClick={() => setShowQuiz(true)}
@@ -438,7 +460,11 @@ export function DashboardPage() {
             {!loading && !error && auctions.length === 0 && (
               <div className="text-center py-20 text-slate-400">
                 <div className="text-5xl mb-4">🔍</div>
-                <div className="text-sm text-slate-500 mb-3">Nessuna asta trovata.</div>
+                <div className="text-sm text-slate-500 mb-3">
+                  {profile
+                    ? `Nessuna asta per il profilo ${profile.name}, nemmeno allargando i criteri. Prova a rifare le 5 domande o azzera i filtri.`
+                    : 'Nessuna asta trovata con questi filtri.'}
+                </div>
                 {activeFilterCount > 0 && (
                   <button
                     onClick={() => setFiltersAndReset(DEFAULT_FILTERS)}
