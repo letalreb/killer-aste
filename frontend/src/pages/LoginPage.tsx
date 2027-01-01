@@ -51,29 +51,29 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-5xl grid lg:grid-cols-[1.15fr_1fr] overflow-hidden rounded-3xl border border-surface-border bg-surface-card/80 shadow-card backdrop-blur">
+      <div className="w-full max-w-5xl grid lg:grid-cols-[1.15fr_1fr] overflow-hidden rounded-[2rem] border border-emerald-100 bg-white shadow-[0_32px_80px_-32px_rgba(6,78,59,.35)]">
         {/* Brand / positioning */}
-        <section className="relative p-8 sm:p-12 flex flex-col justify-between gap-10 overflow-hidden">
-          <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 w-72 h-72 rounded-full border border-emerald-400/20" />
-          <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full border border-emerald-400/30" />
+        <section className="relative p-8 sm:p-12 flex flex-col justify-between gap-10 overflow-hidden bg-gradient-to-br from-emerald-50 via-teal-50 to-white">
+          <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 w-72 h-72 rounded-full border border-emerald-300/50" />
+          <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full border border-emerald-400/50" />
           <div aria-hidden className="pointer-events-none absolute right-10 top-10 w-3 h-3 rounded-full bg-emerald-400 shadow-glow" />
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-300 to-emerald-600 flex items-center justify-center shadow-glow">
               <span className="text-emerald-950 text-base font-black tracking-tight">KA</span>
             </div>
             <div>
-              <p className="font-bold text-white tracking-tight leading-none">Killer Aste</p>
+              <p className="font-bold text-slate-900 tracking-tight leading-none">Killer Aste</p>
               <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500 mt-1">Radar ROI / rischio</p>
             </div>
           </div>
           <div>
             <p className="radar-eyebrow mb-4">Aste immobiliari, senza rumore</p>
-            <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.05]">
+            <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight leading-[1.05]">
               Non 70.000 aste.<br />
-              <span className="text-emerald-300">Le 20 che meritano</span><br />
+              <span className="text-emerald-700">Le 20 che meritano</span><br />
               una due diligence.
             </h1>
-            <p className="text-slate-400 text-sm sm:text-base mt-5 max-w-md leading-relaxed">
+            <p className="text-slate-600 text-sm sm:text-base mt-5 max-w-md leading-relaxed">
               ROI stimato, rischio scomponibile, ribassi e freschezza dei dati:
               ogni opportunità con il suo perché, prima che tu spenda un euro.
             </p>
@@ -84,8 +84,8 @@ export function LoginPage() {
               ['Rischio', 'score trasparente'],
               ['Dati', 'verificati e datati'],
             ].map(([k, v]) => (
-              <li key={k} className="rounded-2xl border border-surface-border bg-slate-950/40 px-2 py-3">
-                <p className="text-emerald-300 font-bold text-sm">{k}</p>
+              <li key={k} className="rounded-2xl border border-emerald-100 bg-white/80 px-2 py-3 shadow-sm">
+                <p className="text-emerald-700 font-bold text-sm">{k}</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">{v}</p>
               </li>
             ))}
@@ -93,24 +93,24 @@ export function LoginPage() {
         </section>
 
         {/* Sign-in */}
-        <section className="border-t lg:border-t-0 lg:border-l border-surface-border bg-slate-950/40 p-8 sm:p-12 flex flex-col justify-center">
-          <h2 className="text-xl font-bold text-white">Accedi alla piattaforma</h2>
-          <p className="text-slate-400 text-sm mt-2 mb-8 leading-relaxed">
+        <section className="border-t lg:border-t-0 lg:border-l border-emerald-100 bg-white p-8 sm:p-12 flex flex-col justify-center">
+          <h2 className="text-xl font-bold text-slate-900">Accedi alla piattaforma</h2>
+          <p className="text-slate-600 text-sm mt-2 mb-8 leading-relaxed">
             Entra con Google per vedere ranking, preferiti e schede complete.
           </p>
 
           {missingClientId && (
-            <div className="mb-4 px-3 py-2 rounded-lg bg-amber-900/30 border border-amber-700/50 text-amber-400 text-xs">
+            <div className="mb-4 px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-700 text-xs">
               ⚠ <strong>VITE_GOOGLE_CLIENT_ID</strong> non configurato. Il login Google non è disponibile.
             </div>
           )}
 
           {error && (
-            <div className="mb-4 px-3 py-2 rounded-lg bg-red-900/30 border border-red-800/50 text-red-400 text-xs leading-relaxed flex items-start gap-2">
+            <div className="mb-4 px-3 py-2 rounded-lg bg-red-50 border border-red-300 text-red-600 text-xs leading-relaxed flex items-start gap-2">
               <span className="flex-1">{error}</span>
               <button
                 onClick={() => { clearPersistedError(); setError(null) }}
-                className="flex-shrink-0 text-red-600 hover:text-red-400 leading-none mt-0.5"
+                className="flex-shrink-0 text-red-600 hover:text-red-600 leading-none mt-0.5"
                 aria-label="Chiudi"
               >
                 ✕
@@ -129,7 +129,7 @@ export function LoginPage() {
                   if (res.credential) handleSuccess(res.credential)
                 }}
                 onError={handleGoogleError}
-                theme="filled_black"
+                theme="outline"
                 shape="rectangular"
                 size="large"
                 text="continue_with"
@@ -138,7 +138,7 @@ export function LoginPage() {
             </div>
           )}
 
-          <p className="text-slate-600 text-xs mt-10 leading-relaxed">
+          <p className="text-slate-400 text-xs mt-10 leading-relaxed">
             Stime informative basate su fonti ufficiali e pubbliche: non sono
             consulenza finanziaria né intermediazione. Verifica sempre avviso
             e perizia prima di offrire.

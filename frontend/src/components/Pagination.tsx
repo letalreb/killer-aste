@@ -24,7 +24,7 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPageChang
   const btn = (p: number | '…', key: string | number) => {
     if (p === '…') {
       return (
-        <span key={key} className="px-1 text-slate-600 text-sm select-none">
+        <span key={key} className="px-1 text-slate-400 text-sm select-none">
           …
         </span>
       )
@@ -38,7 +38,7 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPageChang
           'w-8 h-8 rounded text-sm font-medium transition-colors',
           active
             ? 'bg-emerald-700 text-white'
-            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
         )}
       >
         {p}
@@ -59,7 +59,7 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPageChang
         <button
           onClick={() => onPageChange(page - 1)}
           disabled={page === 1}
-          className="flex items-center gap-1 px-3 h-8 rounded text-sm text-slate-400 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="flex items-center gap-1 px-3 h-8 rounded text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
           ← <span className="hidden sm:inline">Precedente</span>
         </button>
@@ -70,7 +70,7 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPageChang
         </div>
 
         {/* Page indicator — mobile */}
-        <span className="sm:hidden text-sm text-slate-400 px-3">
+        <span className="sm:hidden text-sm text-slate-600 px-3">
           {page} / {totalPages}
         </span>
 
@@ -78,7 +78,7 @@ export function Pagination({ page, totalPages, totalItems, pageSize, onPageChang
         <button
           onClick={() => onPageChange(page + 1)}
           disabled={page === totalPages}
-          className="flex items-center gap-1 px-3 h-8 rounded text-sm text-slate-400 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="flex items-center gap-1 px-3 h-8 rounded text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
           <span className="hidden sm:inline">Successivo</span> →
         </button>

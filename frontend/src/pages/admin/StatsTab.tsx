@@ -16,12 +16,12 @@ function BarRow({ label, value, total, color }: { label: string; value: number; 
   const w = total ? Math.round((value / total) * 100) : 0
   return (
     <div className="flex items-center gap-3">
-      <span className="text-xs text-slate-400 w-24 shrink-0">{label}</span>
-      <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+      <span className="text-xs text-slate-600 w-24 shrink-0">{label}</span>
+      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${color}`} style={{ width: `${w}%` }} />
       </div>
-      <span className="text-xs text-slate-300 w-12 text-right">{value.toLocaleString()}</span>
-      <span className="text-xs text-slate-600 w-8 text-right">{pct(value, total)}</span>
+      <span className="text-xs text-slate-800 w-12 text-right">{value.toLocaleString()}</span>
+      <span className="text-xs text-slate-400 w-8 text-right">{pct(value, total)}</span>
     </div>
   )
 }
@@ -39,7 +39,7 @@ export function StatsTab() {
   }, [])
 
   if (loading) return <div className="text-center py-16 text-slate-500 text-sm">Caricamento…</div>
-  if (error || !stats) return <div className="text-center py-16 text-red-400 text-sm">{error}</div>
+  if (error || !stats) return <div className="text-center py-16 text-red-600 text-sm">{error}</div>
 
   const auctionTotal = stats.auctions.total
   const userTotal = stats.users.total
@@ -76,7 +76,7 @@ export function StatsTab() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Auctions by status */}
         <div className="bg-surface-card border border-surface-border rounded-xl p-5">
-          <h3 className="text-sm font-semibold text-white mb-4">Aste per stato</h3>
+          <h3 className="text-sm font-semibold text-slate-900 mb-4">Aste per stato</h3>
           <div className="space-y-3">
             {Object.entries(stats.auctions.by_status).map(([status, count]) => (
               <BarRow
@@ -92,7 +92,7 @@ export function StatsTab() {
 
         {/* Users by role */}
         <div className="bg-surface-card border border-surface-border rounded-xl p-5">
-          <h3 className="text-sm font-semibold text-white mb-4">Utenti per ruolo</h3>
+          <h3 className="text-sm font-semibold text-slate-900 mb-4">Utenti per ruolo</h3>
           <div className="space-y-3">
             {Object.entries(stats.users.by_role).map(([role, count]) => (
               <BarRow
@@ -114,18 +114,18 @@ export function StatsTab() {
 
       {/* Sources */}
       <div className="bg-surface-card border border-surface-border rounded-xl p-5">
-        <h3 className="text-sm font-semibold text-white mb-3">Fonti dati attive</h3>
+        <h3 className="text-sm font-semibold text-slate-900 mb-3">Fonti dati attive</h3>
         <div className="flex flex-wrap gap-2">
           {stats.sources.map((src) => (
             <span
               key={src}
-              className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono"
+              className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 font-mono"
             >
               {src}
             </span>
           ))}
         </div>
-        <p className="text-xs text-slate-600 mt-3">
+        <p className="text-xs text-slate-400 mt-3">
           Nuove fonti vengono aggiunte automaticamente all&apos;elenco quando lo scraper corrispondente viene attivato.
         </p>
       </div>

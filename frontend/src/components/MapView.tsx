@@ -126,7 +126,7 @@ export function MapView({ auctions }: Props) {
   return (
     <div className="relative flex-1 min-h-0 rounded-xl overflow-hidden border border-surface-border">
       {unmappedCount > 0 && (
-        <div className="absolute top-3 right-3 z-[1000] bg-slate-900/90 backdrop-blur text-xs text-slate-400 px-3 py-1.5 rounded-lg border border-surface-border pointer-events-none">
+        <div className="absolute top-3 right-3 z-[1000] bg-white backdrop-blur text-xs text-slate-600 px-3 py-1.5 rounded-lg border border-surface-border pointer-events-none">
           {mapped.length} su mappa · {unmappedCount} senza coordinate
         </div>
       )}
@@ -214,7 +214,7 @@ export function MapView({ auctions }: Props) {
       )}
 
       {/* Legend */}
-      <div className="absolute bottom-6 left-3 z-[1000] bg-slate-900/90 backdrop-blur rounded-lg border border-surface-border px-3 py-2 space-y-1 pointer-events-none">
+      <div className="absolute bottom-6 left-3 z-[1000] bg-white backdrop-blur rounded-lg border border-surface-border px-3 py-2 space-y-1 pointer-events-none">
         {[
           { color: '#10b981', label: 'ROI ≥ 20%' },
           { color: '#f59e0b', label: 'ROI 10–20%' },
@@ -222,7 +222,7 @@ export function MapView({ auctions }: Props) {
         ].map(({ color, label }) => (
           <div key={label} className="flex items-center gap-2">
             <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} />
-            <span className="text-[10px] text-slate-400">{label}</span>
+            <span className="text-[10px] text-slate-600">{label}</span>
           </div>
         ))}
       </div>

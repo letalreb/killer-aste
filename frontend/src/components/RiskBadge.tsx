@@ -4,19 +4,19 @@ import type { RiskGrade } from '../utils/formatters'
 const config: Record<RiskGrade, { label: string; cls: string }> = {
   low: {
     label: 'BASSO',
-    cls: 'bg-emerald-900/40 text-emerald-400 border-emerald-700/50',
+    cls: 'bg-emerald-50 text-emerald-600 border-emerald-300',
   },
   medium: {
     label: 'MEDIO',
-    cls: 'bg-amber-900/40 text-amber-400 border-amber-700/50',
+    cls: 'bg-amber-50 text-amber-700 border-amber-300',
   },
   high: {
     label: 'ALTO',
-    cls: 'bg-orange-900/40 text-orange-400 border-orange-700/50',
+    cls: 'bg-orange-50 text-orange-700 border-orange-300',
   },
   critical: {
     label: 'CRITICO',
-    cls: 'bg-red-900/40 text-red-400 border-red-700/50',
+    cls: 'bg-red-50 text-red-600 border-red-300',
   },
 }
 

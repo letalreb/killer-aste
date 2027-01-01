@@ -26,16 +26,16 @@ export function AdminPage() {
         <div className="flex items-center gap-3 mb-6">
           <button
             onClick={() => navigate('/')}
-            className="text-slate-500 hover:text-slate-300 text-xs transition-colors"
+            className="text-slate-500 hover:text-slate-900 text-xs transition-colors"
           >
             ← Dashboard
           </button>
           <span className="text-slate-700">/</span>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 uppercase tracking-wider">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-700 border border-purple-500/30 uppercase tracking-wider">
               Admin
             </span>
-            <h1 className="text-base font-semibold text-white">Pannello di controllo</h1>
+            <h1 className="text-base font-semibold text-slate-900">Pannello di controllo</h1>
           </div>
         </div>
 
@@ -48,7 +48,7 @@ export function AdminPage() {
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === tab.id
                   ? 'bg-purple-600/20 text-purple-300 border border-purple-500/30'
-                  : 'text-slate-500 hover:text-slate-300'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               {tab.label}

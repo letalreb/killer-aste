@@ -32,7 +32,7 @@ const PROPERTY_TYPE_OPTIONS: { value: string; label: string }[] = [
 ]
 
 const INPUT_CLS =
-  'mt-1 w-full bg-surface-card border border-surface-border rounded px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-700'
+  'mt-1 w-full bg-surface-card border border-surface-border rounded px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-300'
 
 const ORIGIN_OPTIONS: { value: FilterState['origin']; label: string }[] = [
   { value: 'all',    label: 'Tutte' },
@@ -76,8 +76,8 @@ export function FilterPanel({ filters, onChange }: Props) {
               aria-pressed={filters.origin === o.value}
               className={`px-2 py-1.5 text-xs rounded border transition-colors ${
                 filters.origin === o.value
-                  ? 'bg-emerald-700/30 border-emerald-600 text-emerald-300'
-                  : 'border-surface-border text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
+                  : 'border-surface-border text-slate-600 hover:text-slate-900 hover:border-slate-400'
               }`}
             >
               {o.label}
@@ -97,8 +97,8 @@ export function FilterPanel({ filters, onChange }: Props) {
               aria-pressed={activePeriod === o.days}
               className={`px-2 py-1.5 text-xs rounded border transition-colors ${
                 activePeriod === o.days
-                  ? 'bg-emerald-700/30 border-emerald-600 text-emerald-300'
-                  : 'border-surface-border text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
+                  : 'border-surface-border text-slate-600 hover:text-slate-900 hover:border-slate-400'
               }`}
             >
               {o.label}
@@ -118,8 +118,8 @@ export function FilterPanel({ filters, onChange }: Props) {
               aria-pressed={filters.sortBy === o.value}
               className={`px-2 py-1.5 text-xs rounded border transition-colors ${
                 filters.sortBy === o.value
-                  ? 'bg-emerald-700/30 border-emerald-600 text-emerald-300'
-                  : 'border-surface-border text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
+                  : 'border-surface-border text-slate-600 hover:text-slate-900 hover:border-slate-400'
               }`}
             >
               {o.label}
@@ -139,8 +139,8 @@ export function FilterPanel({ filters, onChange }: Props) {
               aria-pressed={filters.riskLevel === o.value}
               className={`px-2 py-1.5 text-xs rounded border transition-colors ${
                 filters.riskLevel === o.value
-                  ? 'bg-emerald-700/30 border-emerald-600 text-emerald-300'
-                  : 'border-surface-border text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
+                  : 'border-surface-border text-slate-600 hover:text-slate-900 hover:border-slate-400'
               }`}
             >
               {o.label}
@@ -164,7 +164,7 @@ export function FilterPanel({ filters, onChange }: Props) {
           onChange={(e) => set('minRoi', Number(e.target.value))}
           className="w-full mt-2 accent-emerald-500"
         />
-        <div className="flex justify-between text-[10px] text-slate-600 mt-0.5">
+        <div className="flex justify-between text-[10px] text-slate-400 mt-0.5">
           <span>0%</span>
           <span>50%</span>
         </div>
@@ -268,7 +268,7 @@ export function FilterPanel({ filters, onChange }: Props) {
           ).map(([key, label]) => (
             <label
               key={key}
-              className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer"
+              className="flex items-center gap-2 text-sm text-slate-800 cursor-pointer"
             >
               <input
                 type="checkbox"
@@ -278,7 +278,7 @@ export function FilterPanel({ filters, onChange }: Props) {
               />
               {label}
               {filters[key] === false && (
-                <span className="text-[11px] text-amber-400">(escluso dalla ricerca)</span>
+                <span className="text-[11px] text-amber-700">(escluso dalla ricerca)</span>
               )}
             </label>
           ))}

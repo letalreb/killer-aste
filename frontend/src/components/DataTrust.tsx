@@ -16,7 +16,7 @@ export function PriceDropBadge({ auction }: { auction: Auction }) {
   const pct = priceDropPct(auction)
   if (pct == null || pct < 1) return null
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/50 text-emerald-300 text-[11px] font-bold tabular-nums">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/50 text-emerald-700 text-[11px] font-bold tabular-nums">
       <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M3 7l6 6 4-4 8 8M21 17v-6h-6" />
       </svg>
@@ -28,7 +28,7 @@ export function PriceDropBadge({ auction }: { auction: Auction }) {
 export function ReverifyBadge({ auction }: { auction: Auction }) {
   if (!needsReverification(auction)) return null
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-300 text-[11px] font-semibold">
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-700 text-[11px] font-semibold">
       Da riverificare
     </span>
   )
@@ -38,7 +38,7 @@ export function LowConfidenceBadge({ assumptions }: { assumptions?: ValuationAss
   if (assumptions?.confidence !== 'low') return null
   return (
     <span
-      className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-300 text-[11px] font-semibold"
+      className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-700 text-[11px] font-semibold"
       title={assumptions.confidence_reasons?.join(' · ') || undefined}
     >
       ROI stimato · confidenza bassa
@@ -52,7 +52,7 @@ export function VerificationLine({ auction, className }: { auction: Auction; cla
   const unknown =
     auction.last_verified_at === undefined && auction.verification_state === undefined
   return (
-    <span className={clsx('inline-flex items-center gap-1.5 text-[11px]', stale ? 'text-amber-400' : 'text-slate-500', className)}>
+    <span className={clsx('inline-flex items-center gap-1.5 text-[11px]', stale ? 'text-amber-700' : 'text-slate-500', className)}>
       <span
         className={clsx(
           'w-1.5 h-1.5 rounded-full flex-shrink-0',
@@ -90,7 +90,7 @@ export function ValuationTrustNote({
   return (
     <div className={clsx('space-y-1 px-1', className)}>
       {confidence && (
-        <p className={clsx('text-[11px]', confidence === 'low' ? 'text-amber-400' : 'text-slate-500')}>
+        <p className={clsx('text-[11px]', confidence === 'low' ? 'text-amber-700' : 'text-slate-500')}>
           Confidenza stima ROI: {CONFIDENCE_LABEL[confidence] ?? confidence}
           {reasons.length > 0 ? ` — ${reasons.join(' · ')}` : ''}
         </p>
@@ -142,7 +142,7 @@ function TrustRow({
         className={clsx(
           'font-medium text-right max-w-[60%] tabular-nums',
           large ? 'text-sm' : 'text-xs',
-          accent ? 'text-emerald-300 font-bold' : 'text-slate-200'
+          accent ? 'text-emerald-700 font-bold' : 'text-slate-900'
         )}
       >
         {value}
@@ -214,14 +214,14 @@ export function PriceHistorySection({ auction, large }: { auction: Auction; larg
               <span className="relative mt-1.5 w-[7px] h-[7px] rounded-full bg-slate-500 flex-shrink-0" aria-hidden="true" />
               <div className="min-w-0 flex-1 flex items-baseline justify-between gap-2">
                 <div className="min-w-0">
-                  <span className={clsx('text-slate-300 font-medium', large ? 'text-sm' : 'text-xs')}>
+                  <span className={clsx('text-slate-800 font-medium', large ? 'text-sm' : 'text-xs')}>
                     {changeTypeLabel(entry)}
                   </span>
-                  <span className={clsx('text-slate-600 ml-2', large ? 'text-xs' : 'text-[11px]')}>
+                  <span className={clsx('text-slate-400 ml-2', large ? 'text-xs' : 'text-[11px]')}>
                     {formatDate(entry.observed_at)}
                   </span>
                   {(entry.status || entry.auction_date) && (
-                    <div className="text-[11px] text-slate-600 truncate">
+                    <div className="text-[11px] text-slate-400 truncate">
                       {entry.status ? `Stato: ${entry.status}` : ''}
                       {entry.status && entry.auction_date ? ' · ' : ''}
                       {entry.auction_date ? `Data asta: ${formatDate(entry.auction_date)}` : ''}
@@ -229,11 +229,11 @@ export function PriceHistorySection({ auction, large }: { auction: Auction; larg
                   )}
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <div className={clsx('text-slate-200 font-semibold tabular-nums', large ? 'text-sm' : 'text-xs')}>
+                  <div className={clsx('text-slate-900 font-semibold tabular-nums', large ? 'text-sm' : 'text-xs')}>
                     {formatCurrency(entry.base_price)}
                   </div>
                   {entry.minimum_bid != null && (
-                    <div className="text-[11px] text-slate-600 tabular-nums">
+                    <div className="text-[11px] text-slate-400 tabular-nums">
                       min. {formatCurrency(entry.minimum_bid)}
                     </div>
                   )}
@@ -243,7 +243,7 @@ export function PriceHistorySection({ auction, large }: { auction: Auction; larg
           ))}
         </ol>
       ) : (
-        <p className={clsx('text-slate-600 mt-2 px-1', large ? 'text-xs' : 'text-[11px]')}>
+        <p className={clsx('text-slate-400 mt-2 px-1', large ? 'text-xs' : 'text-[11px]')}>
           Osservazioni storiche non disponibili per questa asta.
         </p>
       )}

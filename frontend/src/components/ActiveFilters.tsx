@@ -121,12 +121,12 @@ export function ActiveFilters({ filters, onChange }: Props) {
       {chips.map((chip) => (
         <span
           key={chip.label}
-          className="inline-flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-full pl-3 pr-2 py-1 text-xs text-slate-300"
+          className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-300 rounded-full pl-3 pr-2 py-1 text-xs text-slate-800"
         >
           {chip.label}
           <button
             onClick={chip.onRemove}
-            className="text-slate-500 hover:text-slate-200 transition-colors leading-none"
+            className="text-slate-500 hover:text-slate-900 transition-colors leading-none"
             aria-label={`Rimuovi filtro ${chip.label}`}
           >
             ×
@@ -135,7 +135,7 @@ export function ActiveFilters({ filters, onChange }: Props) {
       ))}
       <button
         onClick={() => onChange({ ...DEFAULT_FILTERS, sortBy: filters.sortBy })}
-        className="text-xs text-slate-500 hover:text-slate-300 transition-colors ml-1"
+        className="text-xs text-slate-500 hover:text-slate-900 transition-colors ml-1"
       >
         Azzera tutto
       </button>
