@@ -6,6 +6,15 @@ import { AuctionCard } from '../components/AuctionCard'
 import { FilterPanel } from '../components/FilterPanel'
 import { ActiveFilters, countActiveFilters } from '../components/ActiveFilters'
 import { NaturalSearchBar } from '../components/NaturalSearchBar'
+import { ProfileQuiz } from '../components/ProfileQuiz'
+import {
+  filtersFromAnswers,
+  isExcludedByProfile,
+  loadStoredProfile,
+  scoreForProfile,
+  storeProfile,
+  type QuizProfile,
+} from '../utils/profileQuiz'
 import { useAuctions } from '../hooks/useAuctions'
 import { useAuctionSummary } from '../hooks/useAuctionSummary'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
@@ -43,6 +52,8 @@ export function DashboardPage() {
   const [showFilters, setShowFilters] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('cards')
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false)
+  const [profile, setProfile] = useState<QuizProfile | null>(() => loadStoredProfile())
+  const [showQuiz, setShowQuiz] = useState(false)
 
   // Debounce filter changes (city/text typing, sliders) before hitting the API.
   const debouncedFilters = useDebouncedValue(filters, 400)
@@ -79,11 +90,41 @@ export function DashboardPage() {
   const favoriteItems = useFavoritesStore((s) => s.items)
   const favoriteIds = useMemo(() => new Set(favoriteItems.map((i) => i.id)), [favoriteItems])
 
-  // Favorites filter applied client-side only (no backend trip needed)
-  const auctions = useMemo(
-    () => showOnlyFavorites ? items.filter((a) => favoriteIds.has(a.id)) : items,
-    [items, showOnlyFavorites, favoriteIds],
-  )
+  // Favorites filter applied client-side only (no backend trip needed).
+  // With a quiz profile active, loaded auctions are re-ranked by the
+  // profile-weighted score and deal-breaker exclusions are applied.
+  const profileMatches = useMemo(() => {
+    if (!profile) return null
+    return new Map(items.map((a) => [a.id, scoreForProfile(a, profile)]))
+  }, [items, profile])
+
+  const auctions = useMemo(() => {
+    let list = showOnlyFavorites ? items.filter((a) => favoriteIds.has(a.id)) : items
+    if (profile && profileMatches) {
+      list = list
+        .filter((a) => !isExcludedByProfile(a, profile))
+        .slice()
+        .sort(
+          (x, y) =>
+            (profileMatches.get(y.id)?.score ?? 0) - (profileMatches.get(x.id)?.score ?? 0),
+        )
+    }
+    return list
+  }, [items, showOnlyFavorites, favoriteIds, profile, profileMatches])
+
+  const handleQuizComplete = useCallback((p: QuizProfile) => {
+    setProfile(p)
+    storeProfile(p)
+    setShowQuiz(false)
+    setShowOnlyFavorites(false)
+    setFilters(filtersFromAnswers(p.answers))
+  }, [])
+
+  const handleClearProfile = useCallback(() => {
+    setProfile(null)
+    storeProfile(null)
+    setFilters(DEFAULT_FILTERS)
+  }, [])
 
   // Fallback KPIs computed on the loaded page only. Used exclusively when
   // the summary endpoint fails, and always labelled "sui N caricati".
@@ -141,7 +182,38 @@ export function DashboardPage() {
             Ranking per ROI stimato e rischio, con ribassi, confidenza e data di
             verifica su ogni scheda. Descrivi cosa cerchi o usa i filtri.
           </p>
+          <button
+            onClick={() => setShowQuiz(true)}
+            className="mt-4 rounded-full bg-white text-emerald-800 text-sm font-black px-4 py-2 shadow hover:bg-emerald-50 active:scale-[0.98] transition-all"
+          >
+            {profile ? `Profilo: ${profile.name} — rifai le 5 domande` : 'Trova il mio profilo in 5 domande'}
+          </button>
         </section>
+
+        {/* Active quiz profile */}
+        {profile && (
+          <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <span className="text-sm font-black text-emerald-900">{profile.name}</span>
+            <span className="text-xs text-emerald-800">{profile.tagline}</span>
+            <span className="text-[11px] text-emerald-700">
+              Shortlist filtrata e ordinata per il tuo profilo.
+            </span>
+            <span className="ml-auto flex gap-2">
+              <button
+                onClick={() => setShowQuiz(true)}
+                className="text-xs font-bold text-emerald-800 underline hover:text-emerald-950"
+              >
+                Rifai profilo
+              </button>
+              <button
+                onClick={handleClearProfile}
+                className="text-xs font-bold text-slate-500 underline hover:text-slate-900"
+              >
+                Rimuovi
+              </button>
+            </span>
+          </section>
+        )}
 
         {/* KPI row — server aggregates over ALL matching auctions.
             Fallback (summary endpoint down) is labelled as partial. */}
@@ -396,7 +468,12 @@ export function DashboardPage() {
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                   {auctions.map((a, i) => (
-                    <AuctionCard key={a.id} auction={a} rank={i + 1} />
+                    <AuctionCard
+                      key={a.id}
+                      auction={a}
+                      rank={i + 1}
+                      profileReasons={profileMatches?.get(a.id)?.reasons}
+                    />
                   ))}
                 </div>
 
@@ -423,6 +500,10 @@ export function DashboardPage() {
           </div>
         </div>
       </main>
+
+      {showQuiz && (
+        <ProfileQuiz onComplete={handleQuizComplete} onClose={() => setShowQuiz(false)} />
+      )}
 
       {/* Mobile filter bottom sheet */}
       {showFilters && (
