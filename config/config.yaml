@@ -75,7 +75,7 @@ ingestion:
       # within the shared daily cap (safe mode: 200 requests/day).
       max_pages_per_run: 60
       api_page_size: 50
-      max_detail_fetches_per_run: 20
+      max_detail_fetches_per_run: 14
       api_body:
         tipoLotto: "IMMOBILI"
         categoriaBene: []
@@ -88,8 +88,9 @@ ingestion:
   #   python -m scripts.run_ingestion --source refresh
   # Cadence by time left to the sale; favorites/nearest deadlines first.
   # Budget math (safe mode, cap 200/day, worst case): refresh 15 +
-  # PVP list 60 + PVP detail <=20 + public ~15 + Fallco list 46
-  # (23 courts x 2 pages) + Fallco detail <=40 = 196 requests.
+  # PVP list 60 + PVP detail <=14 + public ~15 + Fallco list 46
+  # (23 courts x 2 pages) + Fallco detail <=20 + BOE list 10 +
+  # BOE detail <=20 = 200 requests.
   refresh:
     enabled: true
     max_items_per_run: 15
@@ -318,6 +319,32 @@ specialist_sources:
       - "https://www.fallcoaste.it/ricerca.html?filter=macro|527^tribunale|3"  # Torino (TO)
     # Detail pages per run, spent round-robin across courts; 2 listing
     # pages per court doubles the discovery pool (15 -> 30 lots/court).
-    # Worst case 46 list + 40 detail = 86 requests, inside cap 200.
-    max_items_per_run: 40
+    # Worst case 46 list + 20 detail = 66 requests (see budget math above).
+    max_items_per_run: 20
     pages_per_list: 2
+  # Foreign sources (checked 2027-01-01, compliance.py): BOE reuse
+  # licence allows commercial extraction with attribution (robots
+  # Disallow: / -> keep volume tiny/polite, metadata only, no Registro
+  # documents, no personal data). FINA terms forbid commercial copying
+  # without written approval -> blocked, no adapter.
+  boe:
+    enabled: true
+    # Province search pages (inmuebles en ejecución), interest for
+    # Italian buyers: Madrid, Barcelona, Valencia, Alicante, Málaga,
+    # Illes Balears, Girona, Tarragona, Murcia, Sevilla. Province codes
+    # are the official INE codes. Worst case 10 list + 20 detail = 30
+    # requests/run inside the shared safe daily cap (200).
+    list_urls:
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=28"  # Madrid
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=08"  # Barcelona
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=46"  # Valencia
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=03"  # Alicante
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=29"  # Málaga
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=07"  # Illes Balears
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=17"  # Girona
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=43"  # Tarragona
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=30"  # Murcia
+      - "https://subastas.boe.es/subastas_busqueda.php?accion=buscar&campo[0]=SUBASTA.ESTADO&dato[0]=EJ&campo[1]=BIEN.TIPO&dato[1]=I&campo[2]=BIEN.PROVINCIA&dato[2]=41"  # Sevilla
+    max_items_per_run: 20
+  fina:
+    enabled: false             # BLOCKED: terms private/non-commercial only
