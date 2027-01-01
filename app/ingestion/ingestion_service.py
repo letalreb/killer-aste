@@ -22,6 +22,7 @@ applied) never rolls back a successfully scraped record.
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from datetime import datetime, date, timezone
 from typing import Optional
@@ -65,6 +66,30 @@ class _CancelledByAdmin(Exception):
     pass
 
 
+class _RunDeadline:
+    """One shared time budget for a whole ingestion run.
+
+    Previously every strategy got its own ``asyncio.wait_for`` with the full
+    ``max_run_seconds``, so a run could last several hours and the PVP
+    strategy alone could burn the whole daily request cap before timing
+    out. Now all strategies draw from the same deadline: each receives only
+    the time still remaining, and once it is exhausted the remaining
+    strategies are skipped cleanly.
+    """
+
+    def __init__(self, total_seconds: float, clock=time.monotonic) -> None:
+        self.total_seconds = float(total_seconds)
+        self._clock = clock
+        self._started_at = clock()
+
+    def remaining(self) -> float:
+        return self.total_seconds - (self._clock() - self._started_at)
+
+    @property
+    def expired(self) -> bool:
+        return self.remaining() <= 0
+
+
 class IngestionService:
     def __init__(self, session: AsyncSession, dry_run: bool | None = None) -> None:
         self._session = session
@@ -85,6 +110,12 @@ class IngestionService:
         self._logs = IngestionLogRepository(session)
         self._opportunities = PublicOpportunityRepository(session)
         self._signals = EnrichmentSignalRepository(session)
+        self._pvp_next_cursor = 0
+        self._pvp_requests_at_start: Optional[int] = None
+        self._pvp_request_budget = int(
+            self._yaml_cfg["ingestion"].get("pvp_request_budget", 120)
+        )
+        self._extra_meta: dict = {}
 
     # ── Public entry point ────────────────────────────────────────────────────
 
@@ -120,6 +151,13 @@ class IngestionService:
         self._detail_fetches = 0
         self._price_drops = 0
         self._extra_meta: dict = {}
+        # Last PVP page still to fetch; updated page by page so a timeout
+        # (cancellation) can persist the cursor instead of restarting at 0.
+        self._pvp_next_cursor = 0
+        self._pvp_requests_at_start: Optional[int] = None
+        self._pvp_request_budget = int(
+            self._yaml_cfg["ingestion"].get("pvp_request_budget", 120)
+        )
 
         run_id = str(uuid.uuid4())[:8]
         mode = self._mode
@@ -160,6 +198,25 @@ class IngestionService:
         next_cursor: int = 0
 
         run_timeout = self._yaml_cfg["ingestion"].get("max_run_seconds", 3600)
+        deadline = _RunDeadline(run_timeout)
+
+        async def within_deadline(name, coro_factory):
+            """Run one strategy with only the run's remaining time budget.
+
+            Returns (ran, result); skips cleanly when the budget is gone.
+            """
+            remaining = deadline.remaining()
+            if remaining <= 0:
+                log.warning(
+                    "ingestion.strategy_skipped_deadline",
+                    run_id=run_id, strategy=name,
+                )
+                self._extra_meta.setdefault("skipped_strategies", []).append(name)
+                self._extra_meta["stop_reason"] = "deadline_exhausted"
+                return False, None
+            return True, await asyncio.wait_for(
+                coro_factory(), timeout=remaining
+            )
 
         try:
             # Daily cap is persisted via ingestion_logs, so it survives restarts.
@@ -180,55 +237,84 @@ class IngestionService:
                 # ── Strategy 6: re-fetch known lots (ribassi/sospensioni) ─────
                 # Runs before discovery so the shared daily request budget is
                 # spent first on lots users already see (favorites, deadlines).
+                # Read the PVP cursor up front: if an earlier strategy eats
+                # the whole deadline, the cursor must survive unchanged.
+                cursor_page = await self._logs.get_cursor("pvp") if run_pvp else 0
+                self._pvp_next_cursor = cursor_page
+                next_cursor = cursor_page
+
                 if run_refresh and not self._is_dry_run:
-                    await asyncio.wait_for(
-                        self._run_refresh_strategy(client, stats, run_id, source),
-                        timeout=float(run_timeout),
+                    await within_deadline(
+                        "refresh",
+                        lambda: self._run_refresh_strategy(
+                            client, stats, run_id, source
+                        ),
                     )
 
                 # ── Strategy 1+2: PVP list pages + detail pages ───────────────
                 if run_pvp:
-                    cursor_page = await self._logs.get_cursor("pvp")
                     log.info("ingestion.pvp_start", run_id=run_id, start_page=cursor_page)
-                    next_cursor = await asyncio.wait_for(
-                        self._run_pvp_strategy(
+                    ran, result = await within_deadline(
+                        "pvp",
+                        lambda: self._run_pvp_strategy(
                             client, stats, start_page=cursor_page, run_id=run_id
                         ),
-                        timeout=float(run_timeout),
                     )
+                    if ran:
+                        next_cursor = result
 
                 # ── Strategy 3: public enrichment discovery ───────────────────
                 if run_enrichment and not self._is_dry_run:
-                    await self._run_enrichment_strategy(client, stats, run_id)
+                    await within_deadline(
+                        "enrichment",
+                        lambda: self._run_enrichment_strategy(client, stats, run_id),
+                    )
 
                 # ── Strategy 4: sales by public bodies ────────────────────────
                 if run_public:
-                    await asyncio.wait_for(
-                        self._run_public_sales_strategy(client, stats, run_id),
-                        timeout=float(run_timeout),
+                    await within_deadline(
+                        "public",
+                        lambda: self._run_public_sales_strategy(client, stats, run_id),
                     )
 
                 # ── Strategy 5: specialist portals (compliance-gated) ─────────
                 if run_specialist:
-                    await asyncio.wait_for(
-                        self._run_specialist_strategy(
+                    await within_deadline(
+                        "specialist",
+                        lambda: self._run_specialist_strategy(
                             client, stats, run_id, explicit=source == "specialist"
                         ),
-                        timeout=float(run_timeout),
                     )
 
         except asyncio.TimeoutError:
-            log.warning("ingestion.timeout", run_id=run_id, timeout_seconds=run_timeout)
-            final_status = IngestionStatus.FAILED
-            error_detail = f"Run exceeded maximum duration of {run_timeout // 60} minutes"
+            # Partial completion, not a failure: work done so far is
+            # committed page by page, the PVP cursor points at the next
+            # page to fetch, and get_cursor() only reads COMPLETED runs —
+            # marking this FAILED would restart discovery from page 0 and
+            # burn the daily cap again tomorrow.
+            next_cursor = self._pvp_next_cursor
+            log.warning(
+                "ingestion.timeout_partial",
+                run_id=run_id, timeout_seconds=run_timeout,
+                next_page=next_cursor,
+            )
+            final_status = IngestionStatus.COMPLETED
+            error_detail = (
+                f"Partial run: stopped at the {run_timeout // 60}-minute "
+                f"deadline, resumes from PVP page {next_cursor}"
+            )
+            self._extra_meta["partial"] = True
+            self._extra_meta["stop_reason"] = "timeout_partial"
         except _CancelledByAdmin as exc:
             log.warning("ingestion.cancelled", run_id=run_id, error=str(exc))
             final_status = IngestionStatus.FAILED
             error_detail = str(exc)
         except DailyCap as exc:
-            log.warning("ingestion.daily_cap", error=str(exc))
+            next_cursor = self._pvp_next_cursor
+            log.warning("ingestion.daily_cap", error=str(exc), next_page=next_cursor)
             final_status = IngestionStatus.COMPLETED
             error_detail = str(exc)
+            self._extra_meta["stop_reason"] = "daily_cap"
         except (RateLimited, AccessDenied) as exc:
             log.error("ingestion.ban_signal", error=str(exc))
             final_status = IngestionStatus.FAILED
@@ -300,9 +386,24 @@ class IngestionService:
         url = f"{base_url}{search_path}"
         page = start_page
         end_page = start_page + max_pages
+        self._pvp_next_cursor = page
+        self._pvp_requests_at_start = stats["requests_made"]
 
         while page < end_page:
             self._check_cancel(run_id, page)
+            self._pvp_next_cursor = page
+
+            # Explicit PVP request budget inside the shared daily cap
+            # (safe mode: 200/day): stop cleanly, cursor saved, leaving
+            # headroom for refresh/public instead of burning the whole cap.
+            if self._pvp_budget_exhausted(stats):
+                log.info(
+                    "ingestion.pvp_budget_exhausted",
+                    budget=self._pvp_request_budget, next_page=page,
+                )
+                self._extra_meta["pvp_budget_exhausted"] = self._pvp_request_budget
+                self._extra_meta["stop_reason"] = "pvp_budget"
+                return page
 
             # Strategy 1: fetch one list page
             data, records = await self._fetch_list_page(
@@ -314,13 +415,18 @@ class IngestionService:
 
             await self._logs.flush_stats(run_id, stats)
             await self._session.commit()
+            # Page fully processed and committed: a timeout from here on
+            # must resume at the next page, not redo this one.
+            self._pvp_next_cursor = page + 1
 
             if is_last_page(data) or not records:
                 log.info("ingestion.pvp_dataset_complete", last_page=page)
+                self._pvp_next_cursor = 0
                 return 0
 
             if self._all_past(records):
                 log.info("ingestion.pvp_reached_past_auctions", page=page)
+                self._pvp_next_cursor = 0
                 return 0
 
             page += 1
@@ -354,6 +460,13 @@ class IngestionService:
             )
         except Exception as exc:
             log.warning("ingestion.enrichment_strategy_error", run_id=run_id, error=str(exc))
+
+    def _pvp_budget_exhausted(self, stats: dict) -> bool:
+        """True when PVP (list + detail) used its per-run request budget."""
+        if self._pvp_requests_at_start is None or self._pvp_request_budget <= 0:
+            return False
+        used = stats["requests_made"] - self._pvp_requests_at_start
+        return used >= self._pvp_request_budget
 
     # ── PVP helpers ───────────────────────────────────────────────────────────
 
@@ -446,7 +559,11 @@ class IngestionService:
             needs_detail = auction_created or not auction.source_url
             detail = None
             if needs_detail and not self._is_dry_run:
-                if self._detail_fetches < detail_budget:
+                if self._pvp_budget_exhausted(stats):
+                    self._extra_meta["pvp_budget_exhausted"] = (
+                        self._pvp_request_budget
+                    )
+                elif self._detail_fetches < detail_budget:
                     self._detail_fetches += 1
                     detail = await self._fetch_pvp_detail(
                         client, auction, prop, external_id, stats
