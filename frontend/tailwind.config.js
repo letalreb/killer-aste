@@ -5,12 +5,13 @@ export default {
     extend: {
       colors: {
         surface: {
-          DEFAULT: '#0a0f1e',
-          card: '#111827',
-          border: '#1f2937',
-          hover: '#1a2235',
+          DEFAULT: '#070b14',
+          card: '#0d1526',
+          border: '#1e2a44',
+          hover: '#14203a',
         },
       },
+      boxShadow: { glow: '0 0 0 1px rgba(52,211,153,.25), 0 18px 50px -20px rgba(52,211,153,.45)', card: '0 20px 45px -24px rgba(0,0,0,.85)' },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],

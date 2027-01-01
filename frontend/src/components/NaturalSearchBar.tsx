@@ -106,7 +106,7 @@ export function NaturalSearchBar({ filters, onChange }: Props) {
   return (
     <section
       aria-label="Ricerca in linguaggio naturale"
-      className="bg-surface-card border border-surface-border rounded-xl p-3 sm:p-4 space-y-3"
+      className="radar-panel p-3 sm:p-4 space-y-3 border-emerald-400/25"
     >
       <form
         className="flex gap-2"

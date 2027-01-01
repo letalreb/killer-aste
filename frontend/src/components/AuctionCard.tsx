@@ -34,12 +34,22 @@ function ROIChip({ roi }: { roi: number | null }) {
 }
 
 function ScoreRing({ score }: { score: number }) {
-  const color =
-    score >= 70 ? 'text-emerald-400' : score >= 50 ? 'text-amber-400' : 'text-slate-500'
+  const stroke = score >= 70 ? '#34d399' : score >= 50 ? '#fbbf24' : '#64748b'
+  const r = 16
+  const c = 2 * Math.PI * r
+  const filled = Math.max(0, Math.min(100, score)) / 100
   return (
-    <div className={clsx('text-center', color)}>
-      <div className="text-lg font-bold tabular-nums">{score}</div>
-      <div className="text-[9px] uppercase tracking-wider text-slate-600">score</div>
+    <div className="relative w-11 h-11" role="img" aria-label={`Score complessivo ${score} su 100`}>
+      <svg viewBox="0 0 40 40" className="w-11 h-11 -rotate-90">
+        <circle cx="20" cy="20" r={r} fill="none" stroke="#1e2a44" strokeWidth="4" />
+        <circle
+          cx="20" cy="20" r={r} fill="none" stroke={stroke} strokeWidth="4"
+          strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - filled)}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-sm font-black tabular-nums text-white">
+        {score}
+      </span>
     </div>
   )
 }
@@ -55,12 +65,12 @@ export function AuctionCard({ auction, rank }: Props) {
   return (
     <article
       onClick={() => navigate(`/auctions/${auction.id}`)}
-      className="group bg-surface-card border border-surface-border hover:border-slate-600 rounded-xl p-4 cursor-pointer transition-all hover:shadow-lg hover:shadow-black/30 active:scale-[0.99]"
+      className="group relative overflow-hidden radar-panel p-4 sm:p-5 cursor-pointer transition-all hover:-translate-y-0.5 hover:border-emerald-400/40 hover:shadow-glow active:scale-[0.99]"
     >
       {/* Header row */}
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[10px] font-bold text-slate-600 w-5 flex-shrink-0">#{rank}</span>
+          <span className="text-[10px] font-black text-emerald-950 bg-emerald-400 rounded-full px-1.5 py-0.5 flex-shrink-0 tabular-nums">#{rank}</span>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs text-slate-400 font-medium">
@@ -98,7 +108,7 @@ export function AuctionCard({ auction, rank }: Props) {
       </div>
 
       {/* Price row */}
-      <div className="grid grid-cols-2 gap-2 mb-3 p-2 rounded-lg bg-slate-900/50">
+      <div className="grid grid-cols-2 gap-2 mb-3 p-3 rounded-xl bg-slate-950/60 border border-surface-border/60">
         <div>
           <div className="text-[10px] text-slate-600 uppercase tracking-wide">Base asta</div>
           <div className="text-sm font-semibold text-white tabular-nums">
