@@ -86,13 +86,25 @@ export function ValuationTrustNote({
   const reasons = assumptions?.confidence_reasons?.filter(Boolean) ?? []
   const assumedArea = toFiniteNumber(assumptions?.assumed_area_sqm)
   const showArea = Boolean(assumptions?.area_assumed)
-  if (!confidence && !showArea) return null
+  const omiSource = assumptions?.market_value_source
+  if (!confidence && !showArea && !omiSource) return null
   return (
     <div className={clsx('space-y-1 px-1', className)}>
       {confidence && (
         <p className={clsx('text-[11px]', confidence === 'low' ? 'text-amber-700' : 'text-slate-500')}>
           Confidenza stima ROI: {CONFIDENCE_LABEL[confidence] ?? confidence}
           {reasons.length > 0 ? ` — ${reasons.join(' · ')}` : ''}
+        </p>
+      )}
+      {omiSource && (
+        <p className="text-[11px] text-slate-500">
+          Valore stimato da quotazioni {omiSource}
+          {assumptions?.market_value_period ? ` (${assumptions.market_value_period})` : ''}
+          {assumptions?.market_value_eur_sqm
+            ? `: ~${Number(assumptions.market_value_eur_sqm).toLocaleString('it-IT')} €/m²`
+            : ''}
+          {assumptions?.market_value_scope === 'provincia' ? ', media provinciale' : ', mediana comunale'}
+          . Indicazione di larga massima, non una perizia.
         </p>
       )}
       {showArea && (

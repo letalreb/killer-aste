@@ -121,7 +121,7 @@ export function AuctionCard({ auction, rank, profileReasons }: Props) {
           {(() => {
             const val = auction.valuations?.[0]
             const mv = val?.market_value
-            const assumed = val?.assumptions?.market_value_assumed
+            const assumed = val?.assumptions?.market_value_assumed || Boolean(val?.assumptions?.market_value_source)
             return (
               <>
                 <div className="text-[10px] text-slate-400 uppercase tracking-wide">

@@ -114,7 +114,7 @@ function DrawerContent({ auction }: { auction: Auction }) {
   const overallScore = getOverallScore(auction)
   // Assumption keys already surfaced as trust notes — keep them out of the raw breakdown.
   const breakdownEntries = Object.entries(val?.assumptions ?? {}).filter(
-    ([k]) => !['market_value_assumed', 'confidence', 'confidence_reasons', 'area_assumed', 'assumed_area_sqm'].includes(k)
+    ([k]) => !['market_value_assumed', 'confidence', 'confidence_reasons', 'area_assumed', 'assumed_area_sqm', 'market_value_source', 'market_value_estimated', 'market_value_period', 'market_value_eur_sqm', 'market_value_eur_sqm_min', 'market_value_eur_sqm_max', 'market_value_zones', 'market_value_scope', 'market_value_confidence'].includes(k)
   )
 
   return (
@@ -174,15 +174,15 @@ function DrawerContent({ auction }: { auction: Auction }) {
           <Row label="Base d'asta" value={val?.purchase_price != null ? formatCurrency(val.purchase_price) : formatCurrency(auction.base_price)} />
           <Row label="Offerta minima" value={formatCurrency(auction.minimum_bid)} />
           <Row
-            label={val?.assumptions?.market_value_assumed ? 'Valore di mercato (stimato ×1,3)' : 'Valore di mercato'}
-            value={val?.market_value != null ? (val.assumptions?.market_value_assumed ? `~ ${formatCurrency(val.market_value)}` : formatCurrency(val.market_value)) : '—'}
+            label={val?.assumptions?.market_value_source ? 'Valore di mercato (stima OMI)' : val?.assumptions?.market_value_assumed ? 'Valore di mercato (stimato ×1,3)' : 'Valore di mercato'}
+            value={val?.market_value != null ? ((val.assumptions?.market_value_assumed || val.assumptions?.market_value_source) ? `~ ${formatCurrency(val.market_value)}` : formatCurrency(val.market_value)) : '—'}
           />
           <Row label="Costo totale stimato" value={formatCurrency(val?.total_acquisition_cost)} />
           <Row label="Profitto netto stimato" value={formatCurrency(val?.net_profit_estimate)} />
         </div>
         {Boolean(val?.assumptions?.market_value_assumed) && (
           <p className="text-[10px] text-amber-600 mt-1.5 px-1">
-            ⚠ Valore di mercato non disponibile nell'API — stimato come prezzo base × 1,3 (approssimazione conservativa).
+            ⚠ Valore di mercato non disponibile nella fonte e quotazione OMI non applicabile — stimato come prezzo base × 1,3 (approssimazione conservativa, confidenza bassa).
           </p>
         )}
         <ValuationTrustNote assumptions={val?.assumptions} className="mt-1.5" />

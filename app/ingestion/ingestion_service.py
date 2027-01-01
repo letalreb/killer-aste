@@ -37,6 +37,7 @@ from app.config.settings import (
     resolve_ingestion_mode,
 )
 from app.core.enrichment_engine import EnrichmentEngine, OpportunityInput
+from app.core.omi import OmiEstimator
 from app.core.risk_engine import RiskEngine
 from app.core.roi_engine import ROIEngine
 from app.db.models import IngestionStatus
@@ -1067,10 +1068,26 @@ class IngestionService:
     async def _compute_analytics(self, auction, prop) -> None:
         """Run ROI + risk engines and persist, replacing any stale valuation."""
         try:
+            market_value = float(prop.market_value_estimate or 0)
+            mv_assumptions = None
+            if market_value <= 0:
+                # No appraisal in the source API: estimate from official
+                # Agenzia delle Entrate OMI €/m² (local cache, CC BY 4.0)
+                # when city+area are known; otherwise ROI keeps the
+                # declared ×factor fallback at low confidence.
+                estimate = OmiEstimator.from_config(self._yaml_cfg).estimate(
+                    city=prop.city, province=prop.province,
+                    area_sqm=float(prop.area_sqm or 0),
+                    property_type=prop.property_type.value if prop.property_type else "other",
+                )
+                if estimate:
+                    market_value = estimate.value
+                    mv_assumptions = estimate.assumptions()
             roi_result = self._roi_engine.calculate(
                 base_price=float(auction.base_price or 0),
                 area_sqm=float(prop.area_sqm or 0),
-                market_value=float(prop.market_value_estimate or 0),
+                market_value=market_value,
+                market_value_assumptions=mv_assumptions,
                 property_type=prop.property_type.value if prop.property_type else "other",
                 # Public bodies set the base price at the appraisal: no built-in
                 # discount. Court sales (PVP and specialist portals mirroring

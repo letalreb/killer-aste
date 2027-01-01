@@ -17,3 +17,6 @@ frontend/dist/
 frontend/.env
 frontend/.env.local
 .venv/
+# Local OMI quotations cache (import via scripts/import_omi.py)
+app/data/omi_valori.csv
+app/data/omi_valori.period

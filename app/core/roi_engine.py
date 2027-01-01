@@ -95,6 +95,7 @@ class ROIEngine:
         condo_annual_fees: float | None = None,
         resale_within_5_years: bool | None = None,
         default_market_factor: float = 1.3,
+        market_value_assumptions: dict | None = None,
     ) -> ROIResult:
         """
         Calculate ROI for an auction purchase.
@@ -209,6 +210,9 @@ class ROIEngine:
         confidence_reasons = []
         if assumed_mv:
             confidence_reasons.append("market_value_assumed")
+        elif market_value_assumptions:
+            # OMI larga-massima estimate: sourced, but not a perizia.
+            confidence_reasons.append("market_value_omi_estimate")
         if area_assumed:
             confidence_reasons.append("area_assumed")
         if purchase_price <= 0:
@@ -230,6 +234,7 @@ class ROIEngine:
             "is_primary_residence": is_primary_residence,
             "market_value_assumed": assumed_mv,
             "market_value_factor": default_market_factor if assumed_mv else None,
+            **(market_value_assumptions or {}),
             "annual_rental_yield_proxy_pct": 5.0,
             "registration_tax": round(registration_tax, 2),
             "condo_arrears": round(condo_arrears, 2),

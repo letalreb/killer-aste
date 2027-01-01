@@ -112,6 +112,24 @@ stessi motori ROI/rischio. È **disabilitato di default**: prima va verificata
 dal vivo la pagina di elenco reale e compilata `list_urls` in
 `config/config.yaml` (`specialist_sources.fallco`), come descritto nel doc.
 
+## Valore di mercato OMI e mappa
+
+Quando l'API della fonte non fornisce il valore di stima, il valore di
+mercato è stimato dalle quotazioni ufficiali **Agenzia delle Entrate – OMI**
+(€/m² per zona/comune/tipologia, licenza CC BY 4.0 con citazione obbligatoria):
+mediana comunale (fallback provinciale dichiarato) × superficie nota, con
+fonte, periodo e confidenza in scheda. Senza cache/comune/superficie resta il
+fallback dichiarato prezzo base × fattore, confidenza bassa. Import una
+tantum dal servizio pubblico ufficiale, poi solo cache locale (nessuna
+richiesta per asta, nessuno scraping della consultazione):
+
+```bash
+python -m scripts.import_omi ~/Downloads/QI_....zip --period 2026/1
+```
+
+La mappa usa Leaflet + tile OpenStreetMap standard (tema chiaro, nessuna
+chiave API/account; attribuzione © OpenStreetMap contributors visibile).
+
 ## Modello ROI (`standard_v2`)
 
 Oltre a prezzo, imposte, compensi e ristrutturazione, il modello include:

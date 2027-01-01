@@ -23,6 +23,12 @@ export type ValuationConfidence = 'high' | 'medium' | 'low'
 
 export interface ValuationAssumptions {
   market_value_assumed?: boolean
+  market_value_source?: string
+  market_value_estimated?: boolean
+  market_value_period?: string | null
+  market_value_eur_sqm?: number
+  market_value_scope?: string
+  market_value_confidence?: string
   confidence?: ValuationConfidence | null
   confidence_reasons?: string[] | null
   area_assumed?: boolean

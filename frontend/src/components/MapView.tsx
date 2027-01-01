@@ -74,33 +74,33 @@ function popupHtml(auction: Auction, roi: number | null): string {
   const detailHref = `/auctions/${encodeURIComponent(auction.id)}`
   return `
     <div style="font-family:system-ui,sans-serif;min-width:200px">
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:2px">
+      <div style="font-size:11px;color:#64748b;margin-bottom:2px">
         ${escapeHtml(cityLine)}
       </div>
-      <div style="font-size:14px;font-weight:600;color:#e2e8f0;margin-bottom:8px;line-height:1.3">
+      <div style="font-size:14px;font-weight:600;color:#0f172a;margin-bottom:8px;line-height:1.3">
         ${escapeHtml(title)}
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
-        <div style="background:#0f172a;border-radius:6px;padding:6px 8px;text-align:center">
-          <div style="font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.05em">ROI</div>
+        <div style="background:#f1f5f9;border-radius:6px;padding:6px 8px;text-align:center">
+          <div style="font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.05em">ROI</div>
           <div style="font-size:16px;font-weight:700;color:${escapeHtml(roiColor(roi))}">${escapeHtml(roi != null ? roi.toFixed(1) + '%' : '—')}</div>
         </div>
-        <div style="background:#0f172a;border-radius:6px;padding:6px 8px;text-align:center">
-          <div style="font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.05em">Score</div>
-          <div style="font-size:16px;font-weight:700;color:#e2e8f0">${escapeHtml(score)}</div>
+        <div style="background:#f1f5f9;border-radius:6px;padding:6px 8px;text-align:center">
+          <div style="font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:.05em">Score</div>
+          <div style="font-size:16px;font-weight:700;color:#0f172a">${escapeHtml(score)}</div>
         </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <span style="font-size:12px;color:#94a3b8">Base asta</span>
-        <span style="font-size:13px;font-weight:600;color:#f1f5f9">${escapeHtml(formatCurrency(auction.base_price))}</span>
+        <span style="font-size:12px;color:#64748b">Base asta</span>
+        <span style="font-size:13px;font-weight:600;color:#0f172a">${escapeHtml(formatCurrency(auction.base_price))}</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <span style="font-size:12px;color:#94a3b8">Rischio</span>
-        <span style="font-size:11px;font-weight:600;color:#94a3b8">${escapeHtml(riskLabel[riskGrade] ?? riskGrade)}</span>
+        <span style="font-size:12px;color:#64748b">Rischio</span>
+        <span style="font-size:11px;font-weight:600;color:#475569">${escapeHtml(riskLabel[riskGrade] ?? riskGrade)}</span>
       </div>
       <a href="${escapeHtml(detailHref)}" style="
         display:block;text-align:center;padding:6px;
-        background:#065f46;color:#6ee7b7;border-radius:6px;
+        background:#059669;color:#ffffff;border-radius:6px;
         font-size:12px;font-weight:600;text-decoration:none;
       ">Vedi dettaglio →</a>
     </div>
@@ -139,14 +139,15 @@ export function MapView({ auctions }: Props) {
         <MapContainer
           center={[41.9, 12.5]}
           zoom={6}
-          style={{ height: '100%', width: '100%', background: '#0f172a' }}
+          style={{ height: '100%', width: '100%', background: '#e8eef2' }}
           zoomControl={true}
         >
-          {/* CartoDB Dark Matter — dark tile, free, no API key */}
+          {/* Leaflet + OpenStreetMap standard tiles: light theme, no API
+              key, no account. Attribution is required by the OSM tile
+              usage policy and must stay visible. */}
           <TileLayer
-            attribution='&copy; <a href="https://carto.com">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            subdomains="abcd"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             maxZoom={19}
           />
 
@@ -163,12 +164,12 @@ export function MapView({ auctions }: Props) {
                 className: '',
                 html: `<div style="
                   width:${size}px;height:${size}px;
-                  background:rgba(16,185,129,0.15);
-                  border:2px solid rgba(16,185,129,0.5);
+                  background:rgba(16,185,129,0.85);
+                  border:2px solid #ffffff;
                   border-radius:50%;
                   display:flex;align-items:center;justify-content:center;
                   font-size:${size < 36 ? 11 : 13}px;
-                  font-weight:700;color:#6ee7b7;
+                  font-weight:700;color:#ffffff;
                   backdrop-filter:blur(4px);
                 ">${escapeHtml(count)}</div>`,
                 iconSize: [size, size],

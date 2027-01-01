@@ -146,6 +146,20 @@ roi:
   target_min_roi_pct: 15      # percent; flag if ROI < 15%
 
 # ─────────────────────────────────────────────
+#  MARKET VALUE (Agenzia delle Entrate OMI)
+#  When the source API has no appraisal (valore di stima), estimate from
+#  official OMI €/m² quotations (CC BY 4.0, cite «Agenzia delle Entrate –
+#  OMI») imported once into a local cache:
+#    python -m scripts.import_omi <QI_....zip> --period 2026/1
+#  Ingestion reads only the cache (no per-auction requests).  Without
+#  cache/city/area the ROI engine keeps the declared ×factor fallback.
+# ─────────────────────────────────────────────
+market_value:
+  omi:
+    cache_path: "app/data/omi_valori.csv"
+    period: null            # e.g. "2026/1"; sidecar .period wins if set
+
+# ─────────────────────────────────────────────
 #  RISK ENGINE WEIGHTS (must sum to 1.0)
 # ─────────────────────────────────────────────
 risk:
