@@ -63,3 +63,27 @@ def test_roi_omi_source_medium_not_assumed_factor():
     assert result.assumptions["market_value_source"].endswith("OMI")
     assert result.assumptions["confidence"] == "medium"
     assert "market_value_omi_estimate" in result.assumptions["confidence_reasons"]
+
+
+def test_parse_official_csv_with_title_line():
+    titled = "Quotazioni Immobiliari : Valori di Mercato - Semestre 2026/1\n" + CSV
+    assert len(parse_omi_csv(titled)) == 4
+
+
+def test_read_gzip_cache():
+    import gzip
+
+    assert len(read_omi_bytes(gzip.compress(CSV.encode()))) == 4
+
+
+def test_committed_cache_available_for_render():
+    """The gz cache ships in the repo/image: estimator must load it."""
+    from app.core.omi import OmiEstimator
+
+    estimator = OmiEstimator.from_config(load_yaml_config())
+    assert estimator.available
+    est = estimator.estimate(
+        city="Milano", province="MI", area_sqm=80, property_type="apartment")
+    assert est is not None and est.value > 0
+    assert est.period == "2026/1"
+    assert est.assumptions()["market_value_source"] == "Agenzia delle Entrate – OMI"

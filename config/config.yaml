@@ -151,13 +151,15 @@ roi:
 #  official OMI €/m² quotations (CC BY 4.0, cite «Agenzia delle Entrate –
 #  OMI») imported once into a local cache:
 #    python -m scripts.import_omi <QI_....zip> --period 2026/1
+#  Compact cache app/data/omi_valori.csv is committed (CC BY 4.0,
+#  cite Agenzia delle Entrate – OMI) so Render carries it in the image.
 #  Ingestion reads only the cache (no per-auction requests).  Without
 #  cache/city/area the ROI engine keeps the declared ×factor fallback.
 # ─────────────────────────────────────────────
 market_value:
   omi:
     cache_path: "app/data/omi_valori.csv"
-    period: null            # e.g. "2026/1"; sidecar .period wins if set
+    period: "2026/1"        # committed cache semester; sidecar .period wins if set
 
 # ─────────────────────────────────────────────
 #  RISK ENGINE WEIGHTS (must sum to 1.0)

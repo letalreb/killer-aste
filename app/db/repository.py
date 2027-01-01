@@ -469,6 +469,36 @@ class AuctionRepository:
         ))
         return [auction for auction, _, _ in due]
 
+    async def omi_revalue_candidates(self, *, limit: int = 1000) -> list[Auction]:
+        """Open lots without appraisal whose valuation lacks OMI source.
+
+        DB-only (no network): used after the OMI cache lands so existing
+        lots get a market-value estimate on the next ingestion run instead
+        of waiting for a detail re-fetch.  Lots already valued from OMI or
+        from a real appraisal are excluded.
+        """
+        result = await self._session.execute(
+            select(Auction)
+            .join(Property, Property.id == Auction.property_id)
+            .outerjoin(Valuation, Valuation.auction_id == Auction.id)
+            .options(selectinload(Auction.property))
+            .where(
+                Auction.status.in_([AuctionStatus.SCHEDULED, AuctionStatus.ONGOING]),
+                Property.market_value_estimate.is_(None),
+                Property.city.is_not(None),
+                Property.area_sqm.is_not(None),
+                Property.area_sqm > 0,
+                or_(
+                    Valuation.id.is_(None),
+                    Valuation.assumptions.is_(None),
+                    Valuation.assumptions["market_value_source"].astext.is_(None),
+                ),
+            )
+            .order_by(Auction.auction_date.asc().nulls_last())
+            .limit(limit)
+        )
+        return list(result.scalars().unique().all())
+
     async def reconcile(self, *, cfg: dict, now: Optional[datetime] = None) -> dict:
         """
         DB-only reconciliation (no network): expire open lots whose sale
