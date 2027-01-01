@@ -8,7 +8,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.core.geocoding import resolve as _resolve_coordinates
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -40,8 +42,28 @@ class PropertyOut(OrmModel):
     extra: Optional[dict] = None
     latitude: Optional[Decimal] = None
     longitude: Optional[Decimal] = None
+    # exact = from source; municipality/province = declared centroid
+    # fallback (offline, app/core/geocoding.py); None = no position.
+    coordinate_precision: Optional[
+        Literal["exact", "municipality", "province"]] = None
     created_at: datetime
     updated_at: datetime
+
+    @model_validator(mode="after")
+    def _fill_coordinate_fallback(self) -> "PropertyOut":
+        # Serialisation-time enrichment: existing lots get a declared
+        # approximate position immediately, no DB migration/backfill and
+        # no external geocoding call.  Source coordinates stay exact.
+        result = _resolve_coordinates(
+            city=self.city, province=self.province,
+            latitude=self.latitude, longitude=self.longitude,
+            source=self.source,
+        )
+        if result is not None:
+            self.latitude = Decimal(str(result.latitude))
+            self.longitude = Decimal(str(result.longitude))
+            self.coordinate_precision = result.precision
+        return self
 
 
 # ─────────────────────────────────────────────────────────────────────────────
