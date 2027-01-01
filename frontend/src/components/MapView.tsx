@@ -18,17 +18,33 @@ interface Props {
   readonly auctions: Auction[]
 }
 
-// ── Marker colours by ROI ─────────────────────────────────────────────────────
-function roiColor(roi: number | null): string {
-  if (roi == null) return '#64748b'   // slate — no data
-  if (roi >= 20)   return '#10b981'   // emerald — great deal
-  if (roi >= 10)   return '#f59e0b'   // amber   — decent
-  return '#64748b'                     // slate   — low
+// ── Marker colours by deadline urgency ───────────────────────────────────────
+// Red = closes within 5 days, amber = within 30, green = later,
+// slate = no date. ROI stays readable in the popup.
+export function deadlineColor(auction: Auction, now = Date.now()): string {
+  const iso = auction.auction_deadline ?? auction.auction_date
+  if (!iso) return '#64748b'
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return '#64748b'
+  const days = (t - now) / 86_400_000
+  if (days < 0) return '#64748b'
+  if (days <= 5) return '#dc2626'
+  if (days <= 30) return '#f59e0b'
+  return '#10b981'
 }
 
-function makeIcon(roi: number | null): L.DivIcon {
-  const color = roiColor(roi)
-  const size = roi != null && roi >= 20 ? 14 : 11
+function roiColor(roi: number | null): string {
+  if (roi == null) return '#64748b'
+  if (roi >= 20) return '#059669'
+  if (roi >= 10) return '#d97706'
+  return '#64748b'
+}
+
+function makeIcon(auction: Auction): L.DivIcon {
+  const color = deadlineColor(auction)
+  const iso = auction.auction_deadline ?? auction.auction_date
+  const days = iso ? (new Date(iso).getTime() - Date.now()) / 86_400_000 : null
+  const size = days != null && days >= 0 && days <= 5 ? 15 : 11
   return L.divIcon({
     className: '',
     html: `<div style="
@@ -179,7 +195,7 @@ export function MapView({ auctions }: Props) {
           >
             {mapped.map((auction) => {
               const roi = getROI(auction)
-              const icon = makeIcon(roi)
+              const icon = makeIcon(auction)
               const lat = Number(auction.property!.latitude)
               const lng = Number(auction.property!.longitude)
               // Use L.marker imperatively so we can wire the popup click
@@ -217,9 +233,10 @@ export function MapView({ auctions }: Props) {
       {/* Legend */}
       <div className="absolute bottom-6 left-3 z-[1000] bg-white backdrop-blur rounded-lg border border-surface-border px-3 py-2 space-y-1 pointer-events-none">
         {[
-          { color: '#10b981', label: 'ROI ≥ 20%' },
-          { color: '#f59e0b', label: 'ROI 10–20%' },
-          { color: '#64748b', label: 'ROI < 10%' },
+          { color: '#dc2626', label: 'Scade entro 5 giorni' },
+          { color: '#f59e0b', label: 'Scade entro 30 giorni' },
+          { color: '#10b981', label: 'Scadenza oltre 30 giorni' },
+          { color: '#64748b', label: 'Data non disponibile' },
         ].map(({ color, label }) => (
           <div key={label} className="flex items-center gap-2">
             <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} />

@@ -7,6 +7,7 @@ import { FilterPanel } from '../components/FilterPanel'
 import { ActiveFilters, countActiveFilters } from '../components/ActiveFilters'
 import { NaturalSearchBar } from '../components/NaturalSearchBar'
 import { ProfileQuiz } from '../components/ProfileQuiz'
+import { RadarLanes } from '../components/RadarLanes'
 import {
   filtersFromAnswers,
   isExcludedByProfile,
@@ -236,6 +237,9 @@ export function DashboardPage() {
             </span>
           </section>
         )}
+
+        {/* Radar lanes: closing / drops / profile shortlist */}
+        <RadarLanes profileAuctions={profile ? auctions : []} hasProfile={Boolean(profile)} />
 
         {/* KPI row — server aggregates over ALL matching auctions.
             Fallback (summary endpoint down) is labelled as partial. */}
