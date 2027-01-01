@@ -18,6 +18,8 @@ import { LowConfidenceBadge, PriceDropBadge, ReverifyBadge, VerificationLine } f
 interface Props {
   readonly auction: Auction
   readonly rank: number
+  /** Profile-quiz match reasons, shown when a profile is active. */
+  readonly profileReasons?: string[]
 }
 
 function ROIChip({ roi }: { roi: number | null }) {
@@ -54,7 +56,7 @@ function ScoreRing({ score }: { score: number }) {
   )
 }
 
-export function AuctionCard({ auction, rank }: Props) {
+export function AuctionCard({ auction, rank, profileReasons }: Props) {
   const navigate = useNavigate()
   const roi = getROI(auction)
   const riskScore = getRiskScore(auction)
@@ -133,6 +135,13 @@ export function AuctionCard({ auction, rank }: Props) {
           })()}
         </div>
       </div>
+
+      {/* Profile-quiz match: why this auction is in your shortlist */}
+      {profileReasons && profileReasons.length > 0 && (
+        <p className="mb-3 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+          Per te: {profileReasons.join(' · ')}
+        </p>
+      )}
 
       {/* Data-trust badges: price drop, stale verification, low ROI confidence */}
       <div className="flex flex-wrap items-center gap-1.5 mb-3 empty:hidden">
